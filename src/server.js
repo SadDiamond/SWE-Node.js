@@ -338,7 +338,7 @@ app.get('/api/stats', auth.requireUser, route(async (request, response) => {
 
   const totals = await all(`
     SELECT COUNT(*) AS played,
-           COALESCE(SUM(plays.status = 'solved'), 0) AS cracked,
+           COALESCE(SUM(plays.status = 'solved'), 0) AS found,
            COALESCE(SUM(plays.score), 0) AS points,
            ROUND(AVG(plays.score)) AS average_score,
            MAX(plays.score) AS best_score,
@@ -363,7 +363,7 @@ app.get('/api/stats', auth.requireUser, route(async (request, response) => {
   const byDifficulty = await all(`
     SELECT machines.slot,
            COUNT(*) AS played,
-           SUM(plays.status = 'solved') AS cracked,
+           SUM(plays.status = 'solved') AS found,
            ROUND(AVG(plays.score)) AS average_score,
            ROUND(AVG(plays.goes), 1) AS average_goes
     FROM plays
@@ -376,7 +376,7 @@ app.get('/api/stats', auth.requireUser, route(async (request, response) => {
   const byFamily = await all(`
     SELECT families.name,
            COUNT(plays.id) AS played,
-           SUM(plays.status = 'solved') AS cracked,
+           SUM(plays.status = 'solved') AS found,
            ROUND(AVG(plays.score)) AS average_score,
            MAX(plays.score) AS best_score
     FROM families

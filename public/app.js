@@ -223,7 +223,12 @@ async function todayPage() {
     if (round.result) {
       const result = round.result;
       let heading = 'Out of attempts';
-      if (result.solved) heading = `Cracked it in ${goesText(round.goes)}`;
+      if (result.solved) {
+        let feat = 'Found it';
+        if (result.accuracy >= 95) feat = 'Nailed it';
+        if (result.accuracy === 100) feat = 'Spot on';
+        heading = `${feat} in ${goesText(round.goes)}`;
+      }
       if (result.closeEnough) heading = `Close enough in ${goesText(round.goes)}`;
       find('#result-heading').textContent = heading;
       find('#result-close').hidden = !result.closeEnough;
@@ -462,7 +467,7 @@ async function todayPage() {
   if (rounds.every((item) => item.result)) showSummary();
 }
 
-const STATUS_NAMES = { solved: 'Cracked', failed: 'Out of attempts' };
+const STATUS_NAMES = { solved: 'Found', failed: 'Out of attempts' };
 
 function shortDate(date) {
   return new Date(`${date}T00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -536,7 +541,7 @@ async function statsPage() {
   find('#stat-days').textContent = totals.days;
   find('#stat-streak').textContent = days(stats.streak.current);
   find('#stat-best-streak').textContent = days(stats.streak.best);
-  find('#stat-cracked').textContent = `${totals.cracked} of ${totals.played}`;
+  find('#stat-found').textContent = `${totals.found} of ${totals.played}`;
   find('#stat-average').textContent = totals.average_score ?? '-';
   find('#stat-goes').textContent = totals.average_goes ?? '-';
   find('#stat-best-day').textContent = stats.bestDay
@@ -544,10 +549,10 @@ async function statsPage() {
     : '-';
 
   stats.byDifficulty.forEach((row) => {
-    addRow(find('#difficulty-rows'), [SLOT_NAMES[row.slot], row.played, row.cracked, row.average_score, row.average_goes]);
+    addRow(find('#difficulty-rows'), [SLOT_NAMES[row.slot], row.played, row.found, row.average_score, row.average_goes]);
   });
   stats.byFamily.forEach((row) => {
-    addRow(find('#family-rows'), [row.name, row.played, row.cracked, row.average_score, row.best_score]);
+    addRow(find('#family-rows'), [row.name, row.played, row.found, row.average_score, row.best_score]);
   });
 }
 

@@ -22,6 +22,10 @@ app.use((_request, response, next) => {
   next();
 });
 app.use(express.static(publicDirectory, { extensions: ['html'] }));
+app.use('/api', (request, response, next) => {
+  response.set('Cache-Control', 'no-store');
+  next();
+});
 app.use(auth.loadUser);
 
 function formulaMath(machine, large) {
@@ -187,6 +191,9 @@ app.post('/api/machines/:id/go', route(async (request, response) => {
   }
   const machine = await findMachine(Number.parseInt(request.params.id, 10));
   if (!machine) return response.status(404).json({ error: "We couldn't find that curve." });
+  if (drawing.length > rules.pieces(machine)) {
+    return response.status(400).json({ error: 'Too many strokes for this curve.' });
+  }
 
   if (rules.inkUsed(drawing) > rules.inkFor(machine) * 1.05) {
     return response.status(400).json({ error: 'That drawing used more ink than you have.' });

@@ -149,6 +149,18 @@ assert.strictEqual(rules.pieces(steep), 1);
 assert.strictEqual(rules.pieces(hyperbola), 2, 'a hyperbola is in two pieces');
 assert.strictEqual(rules.pieces({ family_id: EXPONENTIAL, a: 1, b: 1, c: 0 }), 1, 'a flat asymptote does not split a curve');
 
+const swapped = { family_id: HYPERBOLA, a: -5, b: 0, c: -2 };
+const wrongSide = rules.judge([[[0.3, 9], [0.3, 3]], [[-0.3, -3], [-0.3, -9]]], swapped);
+assert.ok(wrongSide.levels.flat().every((level) => level === 4), 'branches drawn on the wrong side of the asymptote are way off');
+assert.strictEqual(wrongSide.solved, false, 'the wrong-side drawing is not even close enough');
+const rightSide = rules.judge([[[-0.6, 9], [-0.8, 4]], [[0.8, -8], [0.6, -10]]], swapped);
+assert.ok(rightSide.levels.flat().every((level) => level === 0), 'branches drawn on the right side are spot on');
+const bridge = rules.judge([[[-0.5, 8], [0.5, -9]], [[5, -3], [6, -3]]], swapped);
+assert.strictEqual(bridge.levels[0][1], 4, 'a line jumping across the asymptote is never on the curve');
+const [whole] = traced(rules.visibleCurve(swapped));
+const branches = [whole.filter(([x]) => x < 0), whole.filter(([x]) => x > 0)];
+assert.strictEqual(rules.judge(branches, swapped).accuracy, 100, 'tracing each branch is still perfect');
+
 assert.strictEqual(rules.scoreFor(100, 1, 0), 1000, 'a perfect first go with no hints is full marks');
 assert.strictEqual(rules.scoreFor(92, 1, 0), 920);
 assert.strictEqual(rules.scoreFor(92, 3, 0), 720, 'each extra go costs 100');
@@ -184,6 +196,7 @@ for (let day = 0; day < 365; day += 1) {
   for (const slot of [1, 2, 3]) {
     const machine = rules.makeMachine(date, slot);
     const visible = rules.visibleCurve(machine).filter((output) => output !== null).length;
+    assert.ok(!rules.stopsShort(machine), 'no curve ends in mid-air beside its asymptote');
 
     assert.deepStrictEqual(rules.makeMachine(date, slot), machine);
     assert.ok(machine.a !== 0 && Math.abs(machine.a) <= 9 && Math.abs(machine.b) <= 9 && Math.abs(machine.c) <= 9);

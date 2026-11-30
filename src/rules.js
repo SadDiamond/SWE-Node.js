@@ -8,7 +8,6 @@ const MAX_GOES = 5;
 const SOLVED_AT = 85;
 const BANDS = [0.5, 1, 1.5, 2.5];
 const SHORTEST_STROKE = 1.5;
-const BIGGEST_STEP = 6;
 const REACH = 30;
 const SHAPE_SHIFTS = [-2, -1, 0, 1, 2];
 const SHAPE_SIZES = [0.85, 1, 1.15];
@@ -67,13 +66,22 @@ function evaluate(machine, x) {
 }
 
 function visibleCurve(machine) {
-  const curve = [];
-  for (let column = 0; column < COLUMNS; column += 1) {
-    const output = evaluate(machine, inputFor(column));
-    const onScreen = output !== null && Math.abs(output) <= LIMIT;
-    curve.push(onScreen ? Math.round(output * 100) / 100 : null);
-  }
-  return curve;
+  const whole = wholeCurve(machine);
+  const onGraph = (output) => output !== null && output !== undefined && Math.abs(output) <= LIMIT;
+
+  return whole.map((output, column) => {
+    if (output === null) return null;
+    if (onGraph(output)) return Math.round(output * 100) / 100;
+    const besideGraph = onGraph(whole[column - 1]) || onGraph(whole[column + 1]);
+    return besideGraph ? Math.sign(output) * LIMIT : null;
+  });
+}
+
+function stopsShort(machine) {
+  const whole = wholeCurve(machine);
+  const onGraph = (output) => output !== null && output !== undefined && Math.abs(output) <= LIMIT;
+  return whole.some((output, column) => output === null
+    && (onGraph(whole[column - 1]) || onGraph(whole[column + 1])));
 }
 
 function exits(machine) {
@@ -117,7 +125,7 @@ function distanceToPiece(x, y, x1, y1, x2, y2) {
   return Math.hypot(x - spot.x, y - spot.y);
 }
 
-function nearestOnCurve(x, y, curve) {
+function nearestOnCurve(x, y, curve, walls) {
   const nearest = Math.round((x + LIMIT) * STEPS_PER_UNIT);
   const first = Math.max(0, nearest - REACH);
   const last = Math.min(COLUMNS - 1, nearest + REACH);
@@ -125,9 +133,9 @@ function nearestOnCurve(x, y, curve) {
 
   for (let column = first; column <= last; column += 1) {
     const here = curve[column];
-    if (here === null) continue;
+    if (here === null || sideOf(inputFor(column), walls) !== sideOf(x, walls)) continue;
     const next = column < last ? curve[column + 1] : null;
-    const joined = next !== null && Math.abs(next - here) <= BIGGEST_STEP;
+    const joined = next !== null;
 
     const spot = joined
       ? closestOnPiece(x, y, inputFor(column), here, inputFor(column + 1), next)
@@ -138,12 +146,18 @@ function nearestOnCurve(x, y, curve) {
   return best;
 }
 
-function distanceToDrawing(x, y, strokes) {
+function sideOf(x, walls) {
+  return walls.filter((wall) => wall < x).length;
+}
+
+function distanceToDrawing(x, y, strokes, walls) {
+  const side = sideOf(x, walls);
   let best = Infinity;
   for (const stroke of strokes) {
     for (let index = 0; index < stroke.length - 1; index += 1) {
       const [x1, y1] = stroke[index];
       const [x2, y2] = stroke[index + 1];
+      if (sideOf(x1, walls) !== side || sideOf(x2, walls) !== side) continue;
       best = Math.min(best, distanceToPiece(x, y, x1, y1, x2, y2));
     }
   }
@@ -159,6 +173,7 @@ function levelFor(distance) {
 function judge(strokes, machine) {
   const whole = wholeCurve(machine);
   const visible = visibleCurve(machine);
+  const walls = asymptotes(machine).filter((line) => line.kind === 'vertical').map((line) => line.input);
 
   let inkLength = 0;
   let inkOnCurve = 0;
@@ -166,10 +181,11 @@ function judge(strokes, machine) {
   let sinceNudge = NUDGE_SPACING / 2;
 
   const levels = strokes.map((stroke) => stroke.map(([x, y], index) => {
-    const spot = nearestOnCurve(x, y, whole);
-    const level = levelFor(spot.distance);
+    const spot = nearestOnCurve(x, y, whole, walls);
+    let level = levelFor(spot.distance);
     if (index > 0) {
       const [previousX, previousY] = stroke[index - 1];
+      if (sideOf(previousX, walls) !== sideOf(x, walls)) level = BANDS.length;
       const length = Math.hypot(x - previousX, y - previousY);
       inkLength += length;
       inkOnCurve += length * (1 - level / BANDS.length);
@@ -191,7 +207,7 @@ function judge(strokes, machine) {
   let curveCovered = 0;
   const missed = visible.map((output, column) => {
     if (output === null) return false;
-    const level = levelFor(distanceToDrawing(inputFor(column), output, strokes));
+    const level = levelFor(distanceToDrawing(inputFor(column), output, strokes, walls));
     curvePoints += 1;
     curveCovered += 1 - level / BANDS.length;
     return level === BANDS.length;
@@ -201,11 +217,11 @@ function judge(strokes, machine) {
   const coverage = curvePoints === 0 ? 0 : curveCovered / curvePoints;
   const accuracy = Math.round(((precision + coverage) / 2) * 100);
 
-  const closeEnough = accuracy < SOLVED_AT && accuracy >= SHAPE_FLOOR && rightShape(strokes, whole, visible);
+  const closeEnough = accuracy < SOLVED_AT && accuracy >= SHAPE_FLOOR && rightShape(strokes, whole, visible, walls);
   return { levels, nudges, missed, accuracy, closeEnough, solved: accuracy >= SOLVED_AT || closeEnough };
 }
 
-function accuracyOf(strokes, whole, visible) {
+function accuracyOf(strokes, whole, visible, walls) {
   let inkLength = 0;
   let inkOnCurve = 0;
   for (const stroke of strokes) {
@@ -213,7 +229,8 @@ function accuracyOf(strokes, whole, visible) {
       const [x, y] = stroke[index];
       const length = Math.hypot(x - stroke[index - 1][0], y - stroke[index - 1][1]);
       inkLength += length;
-      inkOnCurve += length * (1 - levelFor(nearestOnCurve(x, y, whole).distance) / BANDS.length);
+      if (sideOf(stroke[index - 1][0], walls) !== sideOf(x, walls)) continue;
+      inkOnCurve += length * (1 - levelFor(nearestOnCurve(x, y, whole, walls).distance) / BANDS.length);
     }
   }
 
@@ -222,7 +239,7 @@ function accuracyOf(strokes, whole, visible) {
   visible.forEach((output, column) => {
     if (output === null) return;
     curvePoints += 1;
-    curveCovered += 1 - levelFor(distanceToDrawing(inputFor(column), output, strokes)) / BANDS.length;
+    curveCovered += 1 - levelFor(distanceToDrawing(inputFor(column), output, strokes, walls)) / BANDS.length;
   });
 
   const precision = inkLength === 0 ? 0 : inkOnCurve / inkLength;
@@ -230,7 +247,7 @@ function accuracyOf(strokes, whole, visible) {
   return ((precision + coverage) / 2) * 100;
 }
 
-function rightShape(strokes, whole, visible) {
+function rightShape(strokes, whole, visible, walls) {
   const light = strokes.map((stroke) => stroke.filter((_point, index) => index % 4 === 0 || index === stroke.length - 1));
   const points = light.flat();
   const middleX = (Math.min(...points.map(([x]) => x)) + Math.max(...points.map(([x]) => x))) / 2;
@@ -243,7 +260,7 @@ function rightShape(strokes, whole, visible) {
           middleX + (x - middleX) * scale + across,
           middleY + (y - middleY) * scale + up
         ]));
-        if (accuracyOf(moved, whole, visible) >= SOLVED_AT) return true;
+        if (accuracyOf(moved, whole, visible, walls) >= SOLVED_AT) return true;
       }
     }
   }
@@ -287,7 +304,7 @@ function inkFor(machine) {
   for (let column = 1; column < COLUMNS; column += 1) {
     const here = visible[column];
     const before = visible[column - 1];
-    if (here !== null && before !== null && Math.abs(here - before) <= BIGGEST_STEP) {
+    if (here !== null && before !== null) {
       length += Math.hypot(1 / STEPS_PER_UNIT, here - before);
     }
   }
@@ -492,6 +509,7 @@ function machineFromSeed(seed, slot) {
       machine = { ...machine, extra_family_id: extraFamilyId, ...randomExtra(next, extraFamilyId) };
     }
     onScreen = visibleCurve(machine).filter((output) => output !== null).length;
+    if (stopsShort(machine)) onScreen = 0;
   }
   return machine;
 }
@@ -534,5 +552,5 @@ module.exports = {
   COLUMNS, GO_PENALTY, HINT_PENALTY, MACHINE_SELECT, LIMIT, MAX_GOES, MAX_HINTS, MOST_POINTS, TOP_SCORE, SHORTEST_STROKE, STEPS_PER_UNIT,
   LINE, PARABOLA, V_SHAPE, CUBIC, WAVE, CUBE_ROOT, EXPONENTIAL, HYPERBOLA, SLANTED,
   asymptotes, describe, evaluate, exits, fillHistory, inputFor, judge, machineFromSeed, machinesFor, makeMachine,
-  hintDots, inkFor, inkUsed, kindName, pieces, scoreFor, todayDate, validDrawing, visibleCurve, wholeCurve
+  hintDots, inkFor, inkUsed, kindName, pieces, scoreFor, todayDate, stopsShort, validDrawing, visibleCurve, wholeCurve
 };

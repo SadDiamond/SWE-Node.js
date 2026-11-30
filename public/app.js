@@ -361,6 +361,7 @@ async function todayPage() {
   }
 
   async function endStroke() {
+    const outOfInk = () => round.ink - round.inkSpent < game.shortestStroke;
     if (strokeLength < game.shortestStroke) {
       round.strokes.pop();
       round.inkSpent -= strokeLength;
@@ -369,9 +370,11 @@ async function todayPage() {
       round.ghost = beforeMarks.ghost;
       round.missed = beforeMarks.missed;
       showGraph();
-      return message('That line was too short to count. Try a longer one.');
+      if (round.strokes.length === 0 || !outOfInk()) {
+        return message('That line was too short to count. Try a longer one.');
+      }
     }
-    if (round.strokes.length < round.strokesPerGo) {
+    if (round.strokes.length < round.strokesPerGo && !outOfInk()) {
       showGraph();
       return message(`That's piece ${round.strokes.length} of ${round.strokesPerGo}. Now draw the next one.`);
     }

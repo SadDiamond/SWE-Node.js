@@ -1,6 +1,4 @@
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
-const BIGGEST_STEP = 6;
-
 function svgElement(name, attributes, text) {
   const item = document.createElementNS(SVG_NAMESPACE, name);
   for (const [key, value] of Object.entries(attributes)) {
@@ -123,7 +121,7 @@ function curvePaths(curve, scale, limit) {
       return;
     }
     const point = `${xForColumn(column).toFixed(1)} ${scale.yFor(value).toFixed(1)}`;
-    const joined = previous !== null && Math.abs(value - previous) <= BIGGEST_STEP;
+    const joined = previous !== null;
     if (current === null || !joined) {
       current = paths.push(`M${point} L${point}`) - 1;
     } else {

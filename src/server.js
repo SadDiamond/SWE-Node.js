@@ -383,7 +383,10 @@ app.post('/api/curves/:id/hint', limitMarking, route(async (request, response) =
     play = opened.play;
     number = play.hints + 1;
   }
-  if (!Number.isInteger(number) || number < 1 || number > rules.MAX_HINTS) {
+  if (!Number.isInteger(number) || number < 1) {
+    return response.status(400).json({ error: "That hint didn't work. Try reloading the page." });
+  }
+  if (number > rules.MAX_HINTS) {
     return response.status(400).json({ error: "You've used all your hints for this curve." });
   }
 

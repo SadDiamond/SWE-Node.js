@@ -8,3 +8,4 @@ scripts
 src
 public/media
 scripts/fixtures
+docs/storyboard

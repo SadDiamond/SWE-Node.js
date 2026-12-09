@@ -1,8 +1,14 @@
 README.md
 database/queries.sql
 database/schema.sql
+docs/database.md
 docs/files.txt
 docs/folders.txt
+docs/journal.md
+docs/queries.md
+docs/storyboard.md
+docs/structure.md
+docs/testing.md
 package.json
 public/account.html
 public/app.js

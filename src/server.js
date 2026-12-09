@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 const path = require('node:path');
 const express = require('express');
 const katex = require('katex');
@@ -90,9 +91,25 @@ app.post('/api/logout', route(async (request, response) => {
 }));
 
 async function findMachine(id) {
+  const endless = /^r(\d{1,10})s([123])$/.exec(id);
+  if (endless) {
+    const slot = Number(endless[2]);
+    const machine = rules.machineFromSeed(Number(endless[1]), slot);
+    const names = await all('SELECT id, name FROM families');
+    const nameOf = (familyId) => (names.find((family) => family.id === familyId) || {}).name;
+    return {
+      ...machine,
+      id,
+      slot,
+      endless: true,
+      family_name: nameOf(machine.family_id),
+      extra_name: machine.extra_family_id ? nameOf(machine.extra_family_id) : null
+    };
+  }
+
   const machines = await all(
     `${rules.MACHINE_SELECT} WHERE machines.id = ? AND machines.play_date <= ?`,
-    [id, rules.todayDate()]
+    [Number.parseInt(id, 10), rules.todayDate()]
   );
   return machines[0];
 }
@@ -154,6 +171,19 @@ async function savedState(userId, machine) {
   return saved;
 }
 
+function settings() {
+  return {
+    limit: rules.LIMIT,
+    maxGoes: rules.MAX_GOES,
+    maxHints: rules.MAX_HINTS,
+    topScore: rules.TOP_SCORE,
+    goPenalty: rules.GO_PENALTY,
+    hintPenalty: rules.HINT_PENALTY,
+    shortestStroke: rules.SHORTEST_STROKE,
+    mostPoints: rules.MOST_POINTS
+  };
+}
+
 app.get('/api/today', route(async (request, response) => {
   const machines = await rules.machinesFor(rules.todayDate());
   const curves = [];
@@ -168,17 +198,26 @@ app.get('/api/today', route(async (request, response) => {
     });
   }
 
+  response.json({ date: rules.todayDate(), ...settings(), curves });
+}));
+
+app.get('/api/endless', route(async (request, response) => {
+  const asked = Number.parseInt(request.query.slot, 10);
+  const slot = [1, 2, 3].includes(asked) ? asked : crypto.randomInt(1, 4);
+  const seed = crypto.randomInt(1, 2000000000);
+  const machine = rules.machineFromSeed(seed, slot);
+
   response.json({
-    date: rules.todayDate(),
-    limit: rules.LIMIT,
-    maxGoes: rules.MAX_GOES,
-    maxHints: rules.MAX_HINTS,
-    topScore: rules.TOP_SCORE,
-    goPenalty: rules.GO_PENALTY,
-    hintPenalty: rules.HINT_PENALTY,
-    shortestStroke: rules.SHORTEST_STROKE,
-    mostPoints: rules.MOST_POINTS,
-    curves
+    date: null,
+    ...settings(),
+    curves: [{
+      id: `r${seed}s${slot}`,
+      slot,
+      strokesPerGo: rules.pieces(machine),
+      ink: rules.inkFor(machine),
+      exits: rules.exits(machine),
+      saved: null
+    }]
   });
 }));
 
@@ -189,7 +228,7 @@ app.post('/api/machines/:id/go', route(async (request, response) => {
   if (!rules.validDrawing(drawing)) {
     return response.status(400).json({ error: "That drawing didn't come through properly. Try again." });
   }
-  const machine = await findMachine(Number.parseInt(request.params.id, 10));
+  const machine = await findMachine(request.params.id);
   if (!machine) return response.status(404).json({ error: "We couldn't find that curve." });
   if (drawing.length > rules.pieces(machine)) {
     return response.status(400).json({ error: 'Too many strokes for this curve.' });
@@ -200,7 +239,7 @@ app.post('/api/machines/:id/go', route(async (request, response) => {
   }
 
   let play = null;
-  if (request.user) {
+  if (request.user && !machine.endless) {
     const opened = await openPlay(request.user.id, machine);
     if (opened.error) return response.status(409).json({ error: opened.error });
     play = opened.play;
@@ -245,12 +284,12 @@ app.post('/api/machines/:id/go', route(async (request, response) => {
 }));
 
 app.post('/api/machines/:id/hint', route(async (request, response) => {
-  const machine = await findMachine(Number.parseInt(request.params.id, 10));
+  const machine = await findMachine(request.params.id);
   if (!machine) return response.status(404).json({ error: "We couldn't find that curve." });
 
   let { number } = request.body;
   let play = null;
-  if (request.user) {
+  if (request.user && !machine.endless) {
     const opened = await openPlay(request.user.id, machine);
     if (opened.error) return response.status(409).json({ error: opened.error });
     play = opened.play;

@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="A daily puzzle: find the hidden curve by drawing it.">
+    <link rel="stylesheet" href="/styles.css">
+    <title>Endless - Placeholder</title>
+  </head>
+  <body data-page="endless">
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="brand" href="/">Placeholder</a>
+      <nav aria-label="Main navigation">
+        <ul>
+          <li><a href="/">Today</a></li>
+          <li><a href="/endless.html" aria-current="page">Endless</a></li>
+          <li><a href="/history.html">History</a></li>
+          <li><a href="/stats.html">Stats</a></li>
+          <li><a href="/account.html" id="account-link">Log in</a></li>
+        </ul>
+      </nav>
+    </header>
+
+    <main id="main" class="layout">
+      <div class="lead">
+        <h1>Endless</h1>
+        <p class="details"><span id="today-date">Loading...</span> - <span id="total" class="total">0</span> points</p>
+        <p class="intro">
+          Endless gives you random curves one after another. They don't count towards your points or stats.
+        </p>
+        <button type="button" id="open-how-to-play" class="link-button">How to play</button>
+
+        <nav id="levels" class="levels" aria-label="Choose a difficulty">
+          <a href="/endless.html">Any</a>
+          <a href="/endless.html?slot=1">Easy</a>
+          <a href="/endless.html?slot=2">Medium</a>
+          <a href="/endless.html?slot=3">Hard</a>
+        </nav>
+
+        <p id="stroke-info" class="stroke-info"></p>
+      </div>
+
+      <section class="board" aria-labelledby="graph-heading">
+        <h2 id="graph-heading" class="visually-hidden">Graph</h2>
+        <svg id="graph" class="graph" role="img" tabindex="0"
+              aria-label="Graph from -10 to 10." aria-describedby="keyboard-help"></svg>
+
+        <div id="ink" class="ink">
+          <span id="ink-label" class="ink-label">Ink</span>
+          <div class="ink-bar" role="progressbar" aria-labelledby="ink-label"
+                aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+            <div id="ink-level" class="ink-level"></div>
+          </div>
+        </div>
+      </section>
+
+      <div class="rest">
+        <div class="under-graph">
+          <div id="goes" class="goes" aria-hidden="true"></div>
+          <p id="goes-text" class="goes-text"></p>
+          <button type="button" id="hint">Hint</button>
+        </div>
+        <p id="hint-text" class="help"></p>
+
+        <p id="form-status" class="status" role="status" aria-live="polite"></p>
+
+        <section id="result" class="result" aria-labelledby="result-heading" hidden>
+          <h2 id="result-heading"></h2>
+          <p id="result-close" class="help" hidden>The shape was right but a bit out of place, and that still counts as found.</p>
+          <p class="score"><span id="result-score"></span> <span id="result-top" class="score-top"></span></p>
+          <ul id="result-working" class="working"></ul>
+          <p>Type of curve: <strong id="result-family"></strong></p>
+          <p class="circled">
+            <span id="result-formula" class="formula"></span>
+            <svg class="crayon" viewBox="0 0 300 80" preserveAspectRatio="none" aria-hidden="true">
+              <filter id="crayon">
+                <feTurbulence type="fractalNoise" baseFrequency="0.6" numOctaves="3" seed="7" result="grain"/>
+                <feDisplacementMap in="SourceGraphic" in2="grain" scale="5"/>
+              </filter>
+              <g filter="url(#crayon)">
+                <path d="M34 22 C90 2 232 4 276 26 C304 44 262 72 150 74 C52 76 2 58 14 36 C22 20 60 10 118 8"/>
+                <path d="M30 28 C84 8 226 8 270 30 C294 46 254 68 152 70 C60 72 12 56 20 40"/>
+              </g>
+            </svg>
+          </p>
+          <p class="help">
+            The bold line is the real curve and your last attempt is faded out behind it.
+          </p>
+          <button type="button" id="next-curve" class="primary">Next curve</button>
+        </section>
+      </div>
+
+      <section class="key" aria-labelledby="key-heading">
+        <h2 id="key-heading">Reading the graph</h2>
+        <div class="scale" aria-hidden="true">
+          <span class="l0"></span><span class="l1"></span><span class="l2"></span><span class="l3"></span><span class="l4"></span>
+        </div>
+        <svg class="svg-defs" aria-hidden="true">
+          <filter id="pencil">
+            <feTurbulence type="fractalNoise" baseFrequency="0.025" numOctaves="1" seed="3" result="grain"/>
+            <feDisplacementMap in="SourceGraphic" in2="grain" scale="5" xChannelSelector="R" yChannelSelector="G"/>
+          </filter>
+        </svg>
+        <p class="scale-labels"><span>Spot on</span><span>Way off</span></p>
+        <ul>
+          <li><strong>Dot</strong>: a spot on the curve. You get these from hints.</li>
+          <li><strong>Arrow on an edge</strong>: where the curve leaves the graph.</li>
+          <li><strong>Arrow on your line</strong>: you're way off here, and the curve is that way.</li>
+          <li><strong>Grey bar along the bottom</strong>: part of the curve you haven't drawn yet. Look above the bar.</li>
+        </ul>
+
+        <details>
+          <summary>Drawing with a keyboard</summary>
+          <p id="keyboard-help">
+            Tab to the graph and move the pen with the arrow keys. Press Space to put it down and
+            Space again to lift it.
+          </p>
+        </details>
+      </section>
+
+      <section id="summary" class="summary" aria-labelledby="summary-heading" hidden>
+        <h2 id="summary-heading" tabindex="-1">Today's result</h2>
+        <p class="summary-total"><span id="summary-total">0</span> <span class="score-top">points</span></p>
+        <ol id="summary-rows" class="summary-rows"></ol>
+        <p id="save-prompt" class="save-prompt" hidden>
+          <a href="/account.html" class="button primary">Log in to save your score</a>
+          <span class="help">If you don't have an account, you can sign up there too.</span>
+        </p>
+        <button type="button" id="copy-result">Copy result</button>
+        <p id="copy-status" class="help" role="status" aria-live="polite"></p>
+        <p>That's all three. New curves come out tomorrow.</p>
+      </section>
+
+      <dialog id="how-to-play" class="how-to-play" aria-labelledby="how-to-play-heading">
+        <h2 id="how-to-play-heading" tabindex="-1" autofocus>How to play</h2>
+        <ol>
+          <li>
+            <strong>Find the hidden curve.</strong> There's a curve on the graph and you have to work
+            out where it goes. Each day has three, starting easy and getting harder. The arrows on the edges
+            show where it leaves the graph. They're a good place to start.
+          </li>
+          <li>
+            <strong>Draw your guess.</strong> Draw it with your mouse or finger and it gets marked when you let
+            go. If the curve comes in pieces, draw each piece as its own line. Your ink runs out, which stops you
+            scribbling over the whole graph.
+          </li>
+          <li>
+            <strong>See how close you were.</strong> Your line turns green where it's on the curve and red
+            where it's off. Where you're way off, a small arrow points towards the real curve.
+          </li>
+          <li>
+            <strong>Fix it up.</strong> You get 5 attempts per curve. Each attempt is a new drawing, but the last
+            one stays faded on the graph for you to trace over. Get 85% or more and you've found it. If you're
+            stuck, each hint shows you a spot on the curve.
+          </li>
+          <li>
+            <strong>Scoring.</strong> Each curve is out of 1000 depending on how close you get. You lose 100
+            for each extra attempt and 150 for each hint, and scores never go below 0.
+          </li>
+        </ol>
+        <button type="button" id="close-how-to-play" class="primary">Got it</button>
+      </dialog>
+    </main>
+
+    <footer>
+      <p>Placeholder. A Year 12 Software Engineering project.</p>
+    </footer>
+
+    <script src="/graph.js" defer></script>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

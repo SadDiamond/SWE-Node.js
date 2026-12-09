@@ -46,6 +46,7 @@ function send(url, body) {
   });
 }
 
+const ENDLESS_TOTAL = 'endlessTotal';
 const SLOT_NAMES = { 1: 'Easy', 2: 'Medium', 3: 'Hard' };
 const PEN_SPACING = 0.05;
 
@@ -55,8 +56,24 @@ function rounded(position) {
 
 let currentUser = null;
 
-async function todayPage() {
-  const game = await request('/api/today');
+const SEEN_HOW_TO_PLAY = 'seenHowToPlay';
+
+function setUpHowToPlay() {
+  const dialog = find('#how-to-play');
+  find('#open-how-to-play').addEventListener('click', () => dialog.showModal());
+  find('#close-how-to-play').addEventListener('click', () => dialog.close());
+  try {
+    if (localStorage.getItem(SEEN_HOW_TO_PLAY)) return;
+    localStorage.setItem(SEEN_HOW_TO_PLAY, 'yes');
+  } catch {
+    return;
+  }
+  dialog.showModal();
+}
+
+async function playPage(endless) {
+  setUpHowToPlay();
+  const game = await request(endless ? `/api/endless${location.search}` : '/api/today');
   const graph = find('#graph');
 
   const rounds = game.curves.map((curve) => {
@@ -141,11 +158,13 @@ async function todayPage() {
     requestAnimationFrame(step);
   }
 
+  const earlier = endless ? Number(sessionStorage.getItem(ENDLESS_TOTAL)) || 0 : 0;
+
   function totalScore() {
-    return rounds.reduce((total, item) => total + (item.result ? item.result.score : 0), 0);
+    return earlier + rounds.reduce((total, item) => total + (item.result ? item.result.score : 0), 0);
   }
 
-  let totalOnScreen = 0;
+  let totalOnScreen = earlier;
   function showTotal() {
     countUp(find('#total'), totalOnScreen, totalScore());
     totalOnScreen = totalScore();
@@ -155,6 +174,7 @@ async function todayPage() {
   let summarySeen = false;
 
   function showProgress() {
+    if (endless) return;
     const list = find('#tabs');
     const allDone = rounds.every((item) => item.result);
     list.replaceChildren();
@@ -248,6 +268,7 @@ async function todayPage() {
       const more = rounds.some((item) => !item.result);
       let nextLabel = 'Next curve';
       if (!more) nextLabel = summarySeen ? 'Back to your result' : 'See your result';
+      if (endless) nextLabel = 'Another curve';
       find('#next-curve').textContent = nextLabel;
     }
     showProgress();
@@ -290,6 +311,10 @@ async function todayPage() {
   }
 
   find('#next-curve').addEventListener('click', () => {
+    if (endless) {
+      sessionStorage.setItem(ENDLESS_TOTAL, totalScore());
+      return location.reload();
+    }
     const next = rounds.find((item) => !item.result);
     if (!next) return showSummary();
 
@@ -458,6 +483,16 @@ async function todayPage() {
 
   window.addEventListener('resize', showGraph);
 
+  if (endless) {
+    const asked = new URLSearchParams(location.search).get('slot') || '';
+    document.querySelectorAll('#levels a').forEach((choice) => {
+      if (new URL(choice.href).searchParams.get('slot') === (asked || null)) choice.setAttribute('aria-current', 'true');
+    });
+    find('#today-date').textContent = `${SLOT_NAMES[round.slot]} curve`;
+    showRound();
+    return;
+  }
+
   const date = new Date(`${game.date}T00:00`);
   find('#today-date').textContent = date.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
   showRound();
@@ -615,7 +650,13 @@ async function savePendingRun() {
   }
 }
 
-const pages = { today: todayPage, account: accountPage, history: historyPage, stats: statsPage };
+const pages = {
+  today: () => playPage(false),
+  endless: () => playPage(true),
+  account: accountPage,
+  history: historyPage,
+  stats: statsPage
+};
 
 async function start() {
   const me = await request('/api/me');

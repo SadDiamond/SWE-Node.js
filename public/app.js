@@ -34,7 +34,11 @@ async function request(url, options = {}) {
 
   const isJson = (response.headers.get('Content-Type') || '').includes('application/json');
   const data = isJson ? await response.json() : null;
-  if (!response.ok) throw new Error(data?.error || 'Something went wrong. Try again.');
+  if (!response.ok) {
+    const error = new Error(data?.error || 'Something went wrong. Try again.');
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
@@ -73,11 +77,18 @@ function setUpHowToPlay() {
 
 async function playPage(endless) {
   setUpHowToPlay();
-  const game = await request(endless ? `/api/endless${location.search}` : '/api/today');
+  const pastDate = endless ? null : new URLSearchParams(location.search).get('date');
+  let address = '/api/today';
+  if (endless) address = `/api/endless${location.search}`;
+  if (pastDate) address = `/api/day/${encodeURIComponent(pastDate)}`;
+  const game = await request(address);
+  const past = !endless && !game.today;
   const graph = find('#graph');
+  const guestKey = endless || currentUser ? null : `guestRun:${game.date}`;
+  const guestSaved = guestKey ? readStored(guestKey) || [] : [];
 
   const rounds = game.curves.map((curve) => {
-    const saved = curve.saved;
+    const saved = curve.saved || guestSaved.find((item) => item.id === curve.id);
     return {
       ...curve,
       strokes: [],
@@ -87,11 +98,23 @@ async function playPage(endless) {
       missed: saved && saved.last ? saved.last.missed : [],
       dots: saved ? saved.dots : [],
       goes: saved ? saved.goes : 0,
-      history: [],
+      history: saved && saved.history ? saved.history : [],
       result: saved ? saved.result : null
     };
   });
   let round = rounds.find((item) => !item.result) || rounds[rounds.length - 1];
+
+  function saveGuestRun() {
+    if (!guestKey) return;
+    writeStored(guestKey, rounds.map((item) => ({
+      id: item.id,
+      goes: item.goes,
+      dots: item.dots,
+      history: item.history,
+      result: item.result,
+      last: item.shown ? { ...item.shown, missed: item.missed } : null
+    })));
+  }
 
   let strokeLength = 0;
   let beforeMarks = null;
@@ -295,10 +318,9 @@ async function playPage(endless) {
 
     find('#save-prompt').hidden = Boolean(currentUser);
     if (!currentUser) {
-      localStorage.setItem(PENDING_RUN, JSON.stringify({
-        date: game.date,
-        curves: rounds.map((item) => ({ id: item.id, hints: item.dots.length, goes: item.history }))
-      }));
+      const pending = readStored(PENDING_RUN) || {};
+      pending[game.date] = rounds.map((item) => ({ id: item.id, hints: item.dots.length, goes: item.history }));
+      writeStored(PENDING_RUN, pending);
     }
 
     summaryOpen = true;
@@ -340,13 +362,18 @@ async function playPage(endless) {
 
   find('#hint').addEventListener('click', async () => {
     if (waiting || round.result) return;
+    waiting = true;
     const asking = round;
     try {
       const hint = await send(`/api/machines/${asking.id}/hint`, { number: asking.dots.length + 1 });
       asking.dots.push(hint.dot);
+      saveGuestRun();
       showRound();
     } catch (error) {
+      if (error.status === 409) return location.reload();
       message(error.message);
+    } finally {
+      waiting = false;
     }
   });
 
@@ -419,9 +446,13 @@ async function playPage(endless) {
         message('');
       } else {
         flashPercent(result.accuracy);
-        message(`${result.accuracy}%. Trace over the green bits and fix the rest.`);
+        const joined = result.levels.some((stroke) => stroke.includes(5));
+        message(`${result.accuracy}%. Trace over the green bits and fix the rest.`
+          + (joined ? " The grey bit is where your line joins two pieces of the curve that aren't connected." : ''));
       }
+      saveGuestRun();
     } catch (error) {
+      if (error.status === 409) return location.reload();
       message(error.message);
     }
     marking.strokes = [];
@@ -495,8 +526,9 @@ async function playPage(endless) {
 
   const date = new Date(`${game.date}T00:00`);
   find('#today-date').textContent = date.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
+  if (past) showPastDay(date);
   showRound();
-  document.addEventListener('visibilitychange', async () => {
+  if (!past) document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState !== 'visible') return;
     const latest = await request('/api/today').catch(() => null);
     if (latest && latest.date !== game.date) location.reload();
@@ -629,18 +661,64 @@ async function accountPage() {
   });
 }
 
-const PENDING_RUN = 'pendingRun';
+function showPastDay(date) {
+  const day = date.toLocaleDateString('en-AU', { day: 'numeric', month: 'long' });
+  document.title = `${day} - Placeholder`;
+  find('h1').textContent = date.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
+  find('#today-date').textContent = 'Past day';
+  find('.intro').textContent = "These are the three curves from that day.";
+  find('#summary-heading').textContent = `Your result for ${day}`;
+  find('#summary-end').textContent = "That's all three done for this day.";
+  find('nav a[href="/"]').removeAttribute('aria-current');
+  find('nav a[href="/past.html"]').setAttribute('aria-current', 'page');
+}
+
+async function pastPage() {
+  const { days } = await request('/api/days');
+  const list = find('#days');
+  days.forEach((day) => {
+    const link = element('a', undefined, day.finished === 3 ? 'day done' : 'day');
+    link.href = `/?date=${day.date}`;
+    let note = 'Play';
+    if (day.finished === 3) note = `Done - ${day.points} points`;
+    else if (day.finished > 0) note = `Carry on - ${day.finished} of 3 done`;
+    const name = new Date(`${day.date}T00:00`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
+    link.append(element('span', name, 'day-name'), element('span', note, 'day-note'));
+    const row = element('li');
+    row.append(link);
+    list.append(row);
+  });
+}
+
+const PENDING_RUN = 'pendingRuns';
+
+function readStored(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+  }
+}
 
 async function savePendingRun() {
-  const stored = localStorage.getItem(PENDING_RUN);
-  if (!stored) return;
+  const pending = readStored(PENDING_RUN);
+  if (!pending) return;
   localStorage.removeItem(PENDING_RUN);
+  for (const [date, curves] of Object.entries(pending)) await savePendingDay(date, curves).catch(() => {});
+}
 
-  const run = JSON.parse(stored);
-  const today = await request('/api/today');
-  if (run.date !== today.date || today.curves.some((curve) => curve.saved)) return;
+async function savePendingDay(date, curves) {
+  const day = await request(`/api/day/${encodeURIComponent(date)}`).catch(() => null);
+  if (!day || day.curves.some((curve) => curve.saved)) return;
 
-  for (const curve of run.curves) {
+  for (const curve of curves) {
     for (let hint = 0; hint < curve.hints; hint += 1) {
       await send(`/api/machines/${curve.id}/hint`, {});
     }
@@ -654,6 +732,7 @@ const pages = {
   today: () => playPage(false),
   endless: () => playPage(true),
   account: accountPage,
+  past: pastPage,
   history: historyPage,
   stats: statsPage
 };

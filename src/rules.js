@@ -6,9 +6,9 @@ const COLUMNS = 2 * LIMIT * STEPS_PER_UNIT + 1;
 
 const MAX_GOES = 5;
 const SOLVED_AT = 85;
-const BANDS = [0.75, 1.5, 2.25, 3];
+const BANDS = [0.6, 1.25, 1.9, 2.6];
 const SHORTEST_STROKE = 1.5;
-const REACH = 30;
+const REACH = 10;
 const SHAPE_SHIFTS = [-2, -1, 0, 1, 2];
 const SHAPE_SIZES = [0.85, 1, 1.15];
 const SHAPE_FLOOR = 30;
@@ -31,6 +31,11 @@ const CUBE_ROOT = 6;
 const EXPONENTIAL = 7;
 const HYPERBOLA = 8;
 const SLANTED = 9;
+const BELL = 10;
+const S_CURVE = 11;
+const QUARTIC = 12;
+const INVERSE_SQUARE = 13;
+const TANGENT = 14;
 
 function inputFor(column) {
   return column / STEPS_PER_UNIT - LIMIT;
@@ -54,6 +59,16 @@ function partValue(familyId, a, b, c, x) {
       return a * 2 ** (x / b) + c;
     case HYPERBOLA:
       return x === b ? null : a / (x - b) + c;
+    case BELL:
+      return a * 2 ** (-((x - b) ** 2) / c);
+    case S_CURVE:
+      return a / (1 + 2 ** (b - x)) + c;
+    case QUARTIC:
+      return (a / 64) * ((x - b) ** 2 - c * c) ** 2;
+    case INVERSE_SQUARE:
+      return x === b ? null : a / (x - b) ** 2 + c;
+    case TANGENT:
+      return Math.abs(Math.cos((Math.PI * x) / b)) < 1e-9 ? null : a * Math.tan((Math.PI * x) / b) + c;
     default:
       return x === b ? null : (c / 2) * x + a / (x - b);
   }
@@ -67,8 +82,7 @@ function evaluate(machine, x) {
   return extra === null ? null : main + extra;
 }
 
-function visibleCurve(machine) {
-  const whole = wholeCurve(machine);
+function visibleBranch(whole) {
   const onGraph = (output) => output !== null && output !== undefined && Math.abs(output) <= LIMIT;
 
   return whole.map((output, column) => {
@@ -77,6 +91,14 @@ function visibleCurve(machine) {
     const besideGraph = onGraph(whole[column - 1]) || onGraph(whole[column + 1]);
     return besideGraph ? Math.sign(output) * LIMIT : null;
   });
+}
+
+function visibleCurve(machine) {
+  return visibleBranch(wholeCurve(machine));
+}
+
+function visibleBranches(machine) {
+  return wholeBranches(machine).map(visibleBranch);
 }
 
 function stopsShort(machine) {
@@ -88,21 +110,26 @@ function stopsShort(machine) {
 
 function exits(machine) {
   const found = [];
-  let before = null;
+  for (const whole of wholeBranches(machine)) {
+    let before = null;
+    for (let column = 0; column < COLUMNS; column += 1) {
+      const output = whole[column];
+      let now = 'on';
+      if (output === null) now = 'none';
+      else if (output > LIMIT) now = 'top';
+      else if (output < -LIMIT) now = 'bottom';
 
-  for (let column = 0; column < COLUMNS; column += 1) {
-    const output = evaluate(machine, inputFor(column));
-    let now = 'on';
-    if (output === null) now = 'none';
-    else if (output > LIMIT) now = 'top';
-    else if (output < -LIMIT) now = 'bottom';
-
-    const offEdge = now === 'on' ? before : now;
-    const crossed = before !== null && now !== before && (now === 'on' || before === 'on');
-    if (crossed && (offEdge === 'top' || offEdge === 'bottom')) {
-      found.push({ input: Math.round(inputFor(column) * 10) / 10, side: offEdge });
+      const offEdge = now === 'on' ? before : now;
+      const crossed = before !== null && now !== before && (now === 'on' || before === 'on');
+      if (crossed && (offEdge === 'top' || offEdge === 'bottom')) {
+        found.push({ input: Math.round(inputFor(column) * 10) / 10, side: offEdge });
+      }
+      before = now;
     }
-    before = now;
+    for (const [column, side] of [[0, 'left'], [COLUMNS - 1, 'right']]) {
+      const output = whole[column];
+      if (output !== null && Math.abs(output) <= LIMIT) found.push({ output: Math.round(output * 10) / 10, side });
+    }
   }
   return found;
 }
@@ -113,6 +140,10 @@ function wholeCurve(machine) {
     curve.push(evaluate(machine, inputFor(column)));
   }
   return curve;
+}
+
+function wholeBranches(machine) {
+  return [wholeCurve(machine)];
 }
 
 function closestOnPiece(x, y, x1, y1, x2, y2) {
@@ -127,23 +158,24 @@ function distanceToPiece(x, y, x1, y1, x2, y2) {
   return Math.hypot(x - spot.x, y - spot.y);
 }
 
-function nearestOnCurve(x, y, curve, walls) {
+function nearestOnCurve(x, y, branches, walls) {
   const nearest = Math.round((x + LIMIT) * STEPS_PER_UNIT);
   const first = Math.max(0, nearest - REACH);
   const last = Math.min(COLUMNS - 1, nearest + REACH);
   let best = { distance: Infinity, x: null, y: null };
 
-  for (let column = first; column <= last; column += 1) {
-    const here = curve[column];
-    if (here === null || sideOf(inputFor(column), walls) !== sideOf(x, walls)) continue;
-    const next = column < last ? curve[column + 1] : null;
-    const joined = next !== null;
+  for (const curve of branches) {
+    for (let column = first; column <= last; column += 1) {
+      const here = curve[column];
+      if (here === null || sideOf(inputFor(column), walls) !== sideOf(x, walls)) continue;
+      const next = column < last ? curve[column + 1] : null;
 
-    const spot = joined
-      ? closestOnPiece(x, y, inputFor(column), here, inputFor(column + 1), next)
-      : { x: inputFor(column), y: here };
-    const distance = Math.hypot(x - spot.x, y - spot.y);
-    if (distance < best.distance) best = { distance, ...spot };
+      const spot = next !== null
+        ? closestOnPiece(x, y, inputFor(column), here, inputFor(column + 1), next)
+        : { x: inputFor(column), y: here };
+      const distance = Math.hypot(x - spot.x, y - spot.y);
+      if (distance < best.distance) best = { distance, ...spot };
+    }
   }
   return best;
 }
@@ -152,17 +184,41 @@ function sideOf(x, walls) {
   return walls.filter((wall) => wall < x).length;
 }
 
-function distanceToDrawing(x, y, strokes, walls) {
+const SAME_WAY = 0.57;
+
+function directionsOf(strokes) {
+  return strokes.map((stroke) => stroke.map((_point, index) => {
+    const [x1, y1] = stroke[Math.max(0, index - 3)];
+    const [x2, y2] = stroke[Math.min(stroke.length - 1, index + 4)];
+    const length = Math.hypot(x2 - x1, y2 - y1);
+    return length === 0 ? null : [(x2 - x1) / length, (y2 - y1) / length];
+  }));
+}
+
+function tangentsAt(whole, column) {
+  const way = (from, to) => {
+    if (whole[from] === null || whole[from] === undefined || whole[to] === null || whole[to] === undefined) return null;
+    const rise = whole[to] - whole[from];
+    const length = Math.hypot(1 / STEPS_PER_UNIT, rise);
+    return [1 / STEPS_PER_UNIT / length, rise / length];
+  };
+  return [way(column - 1, column), way(column, column + 1)].filter(Boolean);
+}
+
+function distanceToDrawing(x, y, strokes, walls, tangents = [], directions = null) {
   const side = sideOf(x, walls);
   let best = Infinity;
-  for (const stroke of strokes) {
+  strokes.forEach((stroke, strokeIndex) => {
     for (let index = 0; index < stroke.length - 1; index += 1) {
       const [x1, y1] = stroke[index];
       const [x2, y2] = stroke[index + 1];
       if (sideOf(x1, walls) !== side || sideOf(x2, walls) !== side) continue;
+      const way = directions ? directions[strokeIndex][index] : null;
+      if (way && tangents.length > 0
+        && tangents.every(([across, up]) => Math.abs(way[0] * across + way[1] * up) < SAME_WAY)) continue;
       best = Math.min(best, distanceToPiece(x, y, x1, y1, x2, y2));
     }
-  }
+  });
   return best;
 }
 
@@ -173,8 +229,8 @@ function levelFor(distance) {
 }
 
 function judge(strokes, machine) {
-  const whole = wholeCurve(machine);
-  const visible = visibleCurve(machine);
+  const whole = wholeBranches(machine);
+  const visible = whole.map(visibleBranch);
   const walls = asymptotes(machine).filter((line) => line.kind === 'vertical').map((line) => line.input);
 
   let inkLength = 0;
@@ -198,12 +254,14 @@ function judge(strokes, machine) {
         sinceNudge += length;
       }
       if (crossing) return CROSSED;
-      if (level >= NUDGE_FROM_LEVEL && sinceNudge >= NUDGE_SPACING && spot.distance < Infinity) {
+      const aim = spot;
+      const away = Math.hypot(aim.x - x, aim.y - y);
+      if (level >= NUDGE_FROM_LEVEL && sinceNudge >= NUDGE_SPACING && away > 0 && away < Infinity) {
         nudges.push({
           x,
           y,
-          across: Math.round(((spot.x - x) / spot.distance) * 100) / 100,
-          up: Math.round(((spot.y - y) / spot.distance) * 100) / 100
+          across: Math.round(((aim.x - x) / away) * 100) / 100,
+          up: Math.round(((aim.y - y) / away) * 100) / 100
         });
         sinceNudge = 0;
       }
@@ -213,12 +271,31 @@ function judge(strokes, machine) {
 
   let curvePoints = 0;
   let curveCovered = 0;
-  const missed = visible.map((output, column) => {
-    if (output === null) return false;
-    const level = levelFor(distanceToDrawing(inputFor(column), output, strokes, walls));
-    curvePoints += 1;
-    curveCovered += 1 - level / BANDS.length;
-    return level === BANDS.length;
+  const missed = new Array(COLUMNS).fill(false);
+  const missedRows = new Array(COLUMNS).fill(false);
+  const rowFor = (output) => Math.round((output + LIMIT) * STEPS_PER_UNIT);
+  const directions = directionsOf(strokes);
+  visible.forEach((branch, branchIndex) => {
+    let before = null;
+    branch.forEach((output, column) => {
+      if (output === null) {
+        before = null;
+        return;
+      }
+      const tangents = tangentsAt(whole[branchIndex], column);
+      const level = levelFor(distanceToDrawing(inputFor(column), output, strokes, walls, tangents, directions));
+      curvePoints += 1;
+      curveCovered += 1 - level / BANDS.length;
+      if (level === BANDS.length) {
+        missed[column] = true;
+        const from = before === null ? rowFor(output) : Math.min(rowFor(before), rowFor(output));
+        const to = before === null ? rowFor(output) : Math.max(rowFor(before), rowFor(output));
+        for (let row = from; row <= to; row += 1) missedRows[row] = true;
+        before = output;
+      } else {
+        before = null;
+      }
+    });
   });
 
   const precision = inkLength === 0 ? 0 : inkOnCurve / inkLength;
@@ -226,7 +303,7 @@ function judge(strokes, machine) {
   const accuracy = Math.round(((precision + coverage) / 2) * 100);
 
   const closeEnough = accuracy < SOLVED_AT && accuracy >= SHAPE_FLOOR && rightShape(strokes, whole, visible, walls);
-  return { levels, nudges, missed, accuracy, closeEnough, solved: accuracy >= SOLVED_AT || closeEnough };
+  return { levels, nudges, missed, missedRows, accuracy, closeEnough, solved: accuracy >= SOLVED_AT };
 }
 
 function accuracyOf(strokes, whole, visible, walls) {
@@ -244,11 +321,13 @@ function accuracyOf(strokes, whole, visible, walls) {
 
   let curvePoints = 0;
   let curveCovered = 0;
-  visible.forEach((output, column) => {
+  const directions = directionsOf(strokes);
+  visible.forEach((branch, branchIndex) => branch.forEach((output, column) => {
     if (output === null) return;
     curvePoints += 1;
-    curveCovered += 1 - levelFor(distanceToDrawing(inputFor(column), output, strokes, walls)) / BANDS.length;
-  });
+    const tangents = tangentsAt(whole[branchIndex], column);
+    curveCovered += 1 - levelFor(distanceToDrawing(inputFor(column), output, strokes, walls, tangents, directions)) / BANDS.length;
+  }));
 
   const precision = inkLength === 0 ? 0 : inkOnCurve / inkLength;
   const coverage = curvePoints === 0 ? 0 : curveCovered / curvePoints;
@@ -295,25 +374,30 @@ const MAX_HINTS = 3;
 
 function hintDots(machine) {
   const visible = [];
-  visibleCurve(machine).forEach((output, column) => {
-    if (output !== null) visible.push([Math.round(inputFor(column) * 10) / 10, output]);
+  visibleBranches(machine).forEach((branch, index) => {
+    const points = [];
+    branch.forEach((output, column) => {
+      if (output !== null) points.push([Math.round(inputFor(column) * 10) / 10, output]);
+    });
+    visible.push(...(index % 2 === 1 ? points.reverse() : points));
   });
 
   const dots = [];
-  for (let index = 1; index <= MAX_HINTS; index += 1) {
-    dots.push(visible[Math.floor((visible.length * index) / (MAX_HINTS + 1))]);
+  for (let index = 1; index <= 3; index += 1) {
+    dots.push(visible[Math.floor((visible.length * index) / 4)]);
   }
   return [dots[1], dots[0], dots[2]];
 }
 
 function inkFor(machine) {
-  const visible = visibleCurve(machine);
   let length = 0;
-  for (let column = 1; column < COLUMNS; column += 1) {
-    const here = visible[column];
-    const before = visible[column - 1];
-    if (here !== null && before !== null) {
-      length += Math.hypot(1 / STEPS_PER_UNIT, here - before);
+  for (const visible of visibleBranches(machine)) {
+    for (let column = 1; column < COLUMNS; column += 1) {
+      const here = visible[column];
+      const before = visible[column - 1];
+      if (here !== null && before !== null) {
+        length += Math.hypot(1 / STEPS_PER_UNIT, here - before);
+      }
     }
   }
   return Math.round(Math.max(SMALLEST_INK, length * INK_TO_SPARE));
@@ -392,6 +476,20 @@ function expression(familyId, a, b, c) {
     }
     case HYPERBOLA:
       return `${a < 0 ? '-' : ''}\\frac{${Math.abs(a)}}{${shifted(b)}}${plus(c)}`;
+    case BELL: {
+      const front = Math.abs(a) === 1 ? multiplier(a, 1) : `${a} \\times `;
+      return `${front}2^{-\\frac{${bracket(b)}^2}{${c}}}`;
+    }
+    case S_CURVE: {
+      const power = b === 0 ? '-x' : `-${bracket(b)}`;
+      return `${a < 0 ? '-' : ''}\\frac{${Math.abs(a)}}{1 + 2^{${power}}}${plus(c)}`;
+    }
+    case QUARTIC:
+      return `${multiplier(a, 64)}\\left(${bracket(b)}^2 - ${c * c}\\right)^2`;
+    case INVERSE_SQUARE:
+      return `${a < 0 ? '-' : ''}\\frac{${Math.abs(a)}}{${bracket(b)}^2}${plus(c)}`;
+    case TANGENT:
+      return `${multiplier(a, 1)}\\tan\\left(\\frac{\\pi x}{${b}}\\right)${plus(c)}`;
     default:
       return `${multiplier(c, 2)}x ${a > 0 ? '+' : '-'} \\frac{${Math.abs(a)}}{${shifted(b)}}`;
   }
@@ -406,18 +504,25 @@ function describe(machine) {
 }
 
 function asymptotes(machine) {
-  const { b, c } = machine;
+  const { a, b, c } = machine;
   const lines = [];
-  const hugsVertical = machine.family_id === HYPERBOLA || machine.family_id === SLANTED;
+  const hugsVertical = [HYPERBOLA, SLANTED, INVERSE_SQUARE].includes(machine.family_id);
   if (hugsVertical) lines.push({ kind: 'vertical', input: b });
+  if (machine.family_id === TANGENT) {
+    for (let input = b / 2 - Math.ceil(LIMIT / b) * b; input < LIMIT; input += b) {
+      if (input > -LIMIT) lines.push({ kind: 'vertical', input });
+    }
+  }
 
   let tilt = 0;
   if (machine.extra_family_id === LINE) tilt = machine.extra_a / 2;
   else if (machine.extra_family_id) return lines;
 
-  if (machine.family_id === HYPERBOLA || machine.family_id === EXPONENTIAL) {
+  if ([HYPERBOLA, EXPONENTIAL, INVERSE_SQUARE, S_CURVE].includes(machine.family_id)) {
     lines.push({ kind: 'sloped', slope: tilt, start: c });
   }
+  if (machine.family_id === S_CURVE) lines.push({ kind: 'sloped', slope: tilt, start: a + c });
+  if (machine.family_id === BELL) lines.push({ kind: 'sloped', slope: tilt, start: 0 });
   if (machine.family_id === SLANTED) {
     lines.push({ kind: 'sloped', slope: c / 2 + tilt, start: 0 });
   }
@@ -475,6 +580,16 @@ function randomMachine(next, familyId) {
       return { a: nonZero(-3, 3), b: nonZero(-3, 3), c: between(-6, 6) };
     case HYPERBOLA:
       return { a: nonZero(-6, 6), b: between(-5, 5), c: between(-5, 5) };
+    case BELL:
+      return { a: pick([-8, -6, -4, 4, 6, 8]), b: between(-5, 5), c: pick([2, 4, 8]) };
+    case S_CURVE:
+      return { a: pick([-8, -6, -4, 4, 6, 8]), b: between(-4, 4), c: between(-4, 4) };
+    case QUARTIC:
+      return { a: pick([-4, -2, -1, 1, 2, 4]), b: between(-3, 3), c: pick([2, 3, 4]) };
+    case INVERSE_SQUARE:
+      return { a: nonZero(-6, 6), b: between(-5, 5), c: between(-5, 5) };
+    case TANGENT:
+      return { a: pick([-2, -1, 1, 2]), b: pick([7, 8]), c: between(-3, 3) };
     default:
       return { a: pick([-6, -4, -2, 2, 4, 6]), b: between(-4, 4), c: pick([-2, -1, 1, 2]) };
   }
@@ -482,8 +597,9 @@ function randomMachine(next, familyId) {
 
 const RECIPES_FOR_SLOT = {
   1: [[LINE], [PARABOLA], [V_SHAPE]],
-  2: [[CUBIC], [WAVE], [CUBE_ROOT], [EXPONENTIAL], [V_SHAPE, LINE], [CUBE_ROOT, LINE]],
-  3: [[HYPERBOLA], [SLANTED], [HYPERBOLA, PARABOLA], [HYPERBOLA, V_SHAPE], [EXPONENTIAL, LINE]]
+  2: [[CUBIC], [WAVE], [CUBE_ROOT], [EXPONENTIAL], [BELL], [S_CURVE], [QUARTIC], [V_SHAPE, LINE], [CUBE_ROOT, LINE]],
+  3: [[HYPERBOLA], [SLANTED], [INVERSE_SQUARE], [TANGENT], [HYPERBOLA, PARABOLA], [HYPERBOLA, V_SHAPE],
+    [EXPONENTIAL, LINE], [S_CURVE, LINE]]
 };
 
 function randomExtra(next, familyId) {
@@ -530,7 +646,8 @@ function machineFromSeed(seed, slot) {
 }
 
 const MACHINE_SELECT = `
-  SELECT machines.*, families.name AS family_name, families.difficulty, extras.name AS extra_name
+  SELECT machines.*, families.name AS family_name, families.description AS family_description,
+    families.difficulty, extras.name AS extra_name
   FROM machines
   INNER JOIN families ON families.id = machines.family_id
   LEFT JOIN families AS extras ON extras.id = machines.extra_family_id
@@ -540,6 +657,11 @@ function kindName(machine) {
   return machine.extra_name
     ? `${machine.family_name} + ${machine.extra_name.toLowerCase()}`
     : machine.family_name;
+}
+
+function shapeOf(machine) {
+  const added = machine.extra_name ? ` It has a ${machine.extra_name.toLowerCase()} added on to it.` : '';
+  return `${kindName(machine)}. ${machine.family_description}${added}`;
 }
 
 async function machinesFor(date) {
@@ -572,6 +694,7 @@ async function fillHistory() {
 module.exports = {
   COLUMNS, CROSSED, GO_PENALTY, HINT_PENALTY, MACHINE_SELECT, LIMIT, MAX_GOES, MAX_HINTS, MOST_POINTS, TOP_SCORE, SHORTEST_STROKE, STEPS_PER_UNIT,
   LINE, PARABOLA, V_SHAPE, CUBIC, WAVE, CUBE_ROOT, EXPONENTIAL, HYPERBOLA, SLANTED,
+  BELL, S_CURVE, QUARTIC, INVERSE_SQUARE, TANGENT,
   asymptotes, describe, numberMaker, evaluate, exits, fillHistory, inputFor, judge, machineFromSeed, machinesFor, makeMachine,
-  hintDots, inkFor, inkUsed, kindName, pastDates, pieces, scoreFor, todayDate, stopsShort, validDrawing, visibleCurve, wholeCurve
+  hintDots, inkFor, inkUsed, kindName, pastDates, pieces, scoreFor, shapeOf, todayDate, stopsShort, validDrawing, visibleBranches, visibleCurve, wholeCurve
 };

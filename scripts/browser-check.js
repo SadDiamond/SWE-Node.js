@@ -133,16 +133,19 @@ async function main() {
       assert.notStrictEqual(background, 'rgb(251, 250, 246)', 'the page is not the light background');
     });
 
-    await check('double-clicking hint only uses one hint', async () => {
+    await check('the first hint says what kind of curve it is, and double-clicking only uses one', async () => {
       const hinted = await newPage(await browser.newContext());
       await hinted.addInitScript(() => localStorage.setItem('seenHowToPlay', 'yes'));
       await hinted.goto(SITE);
       await hinted.waitForSelector('#tabs li');
       await hinted.locator('#hint').dblclick();
-      await hinted.waitForSelector('circle.dot');
+      await hinted.waitForSelector('#shape-text:not([hidden])');
       await hinted.waitForTimeout(500);
-      assert.strictEqual(await hinted.locator('circle.dot').count(), 1);
+      assert.strictEqual(await hinted.locator('circle.dot').count(), 0, 'no dot yet');
       assert.match(await hinted.locator('#hint-text').textContent(), /2 left/);
+      await hinted.click('#hint');
+      await hinted.waitForSelector('circle.dot');
+      assert.match(await hinted.locator('#hint-text').textContent(), /1 left/, 'the second hint is a dot');
     });
 
     await check('a guest keeps their attempts and hints after reloading', async () => {
@@ -151,6 +154,8 @@ async function main() {
       await guestPage.goto(SITE);
       await guestPage.waitForSelector('#tabs li');
       await guestPage.click('#hint');
+      await guestPage.waitForSelector('#shape-text:not([hidden])');
+      await guestPage.click('#hint');
       await guestPage.waitForSelector('circle.dot');
       await draw(guestPage, across);
       await guestPage.waitForFunction(() => document.querySelectorAll('#goes .used').length === 1);
@@ -158,6 +163,7 @@ async function main() {
       await guestPage.waitForSelector('#tabs li');
       assert.strictEqual(await guestPage.locator('#goes .used').count(), 1, 'the attempt is still used');
       assert.strictEqual(await guestPage.locator('circle.dot').count(), 1, 'the hint dot is still there');
+      assert.ok(await guestPage.locator('#shape-text').isVisible(), 'and so is the kind of curve');
     });
 
     await check('a second tab catches up instead of getting stuck', async () => {
@@ -180,6 +186,33 @@ async function main() {
       }
       await draw(second, across);
       await second.waitForFunction(() => document.querySelector('.tab.current')?.textContent.includes('Medium'));
+    });
+
+    await check('the right shape in the wrong place only counts on the last attempt', async () => {
+      const rules = require('../src/rules');
+      let seed = 0;
+      let drawing = null;
+      while (!drawing) {
+        seed += 1;
+        const machine = rules.machineFromSeed(seed, 1);
+        const stroke = [];
+        rules.visibleCurve(machine).forEach((output, column) => {
+          const point = [rules.inputFor(column) + 1.5, output + 1];
+          if (output !== null && Math.abs(point[0]) <= 10 && Math.abs(point[1]) <= 10) stroke.push(point);
+        });
+        if (stroke.length > 1 && rules.judge([stroke], machine).closeEnough) drawing = [stroke];
+      }
+      const attempt = async (go) => {
+        const response = await fetch(`${SITE}/api/machines/r${seed}s1/go`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ drawing, go, hints: 0 })
+        });
+        return response.json();
+      };
+      const first = await attempt(1);
+      assert.strictEqual(first.finished, false, 'the first attempt is not ended by being close enough');
+      assert.strictEqual(first.closeEnough, true, 'but the player is told it is the right shape');
+      const last = await attempt(5);
+      assert.strictEqual(last.solved, true, 'on the last attempt it counts as cracked');
     });
 
     await check('the theme button switches modes and remembers the choice', async () => {

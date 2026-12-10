@@ -60,6 +60,7 @@
           <button type="button" id="hint">Hint</button>
         </div>
         <p id="hint-text" class="help"></p>
+        <p id="shape-text" class="shape-text" hidden></p>
 
         <p id="form-status" class="status" role="status" aria-live="polite"></p>
 
@@ -105,7 +106,7 @@
           <li><strong>Dot</strong>: a spot on the curve. You get these from hints.</li>
           <li><strong>Arrow on an edge</strong>: where the curve leaves the graph.</li>
           <li><strong>Arrow on your line</strong>: you're way off here, and the curve is that way.</li>
-          <li><strong>Grey bar along the bottom</strong>: part of the curve you haven't drawn yet. Look above the bar.</li>
+          <li><strong>Grey bars on the edges</strong>: part of the curve you haven't drawn yet. Look above the bars on the bottom edge and across from the ones on the left.</li>
           <li><strong>Grey dots</strong>: your line joins two pieces of the curve that aren't connected.</li>
         </ul>
 
@@ -151,7 +152,7 @@
           <li>
             <strong>Fix it up.</strong> You get 5 attempts per curve. Each attempt is a new drawing, but the last
             one stays faded on the graph for you to trace over. Get 85% or more and you've found it. If you're
-            stuck, each hint shows you a spot on the curve.
+            stuck, the first hint tells you the type of curve and the next two show you spots on it.
           </li>
           <li>
             <strong>Scoring.</strong> Each curve is out of 1000 depending on how close you get. You lose 100

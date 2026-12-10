@@ -3,7 +3,8 @@ const katex = require('katex');
 const rules = require('../src/rules');
 
 const {
-  COLUMNS, LINE, PARABOLA, V_SHAPE, CUBIC, WAVE, CUBE_ROOT, EXPONENTIAL, HYPERBOLA, SLANTED
+  COLUMNS, LINE, PARABOLA, V_SHAPE, CUBIC, WAVE, CUBE_ROOT, EXPONENTIAL, HYPERBOLA, SLANTED,
+  BELL, S_CURVE, QUARTIC, INVERSE_SQUARE, TANGENT
 } = rules;
 
 assert.strictEqual(rules.evaluate({ family_id: LINE, a: 3, b: -2, c: 0 }, 4), 4);
@@ -18,6 +19,14 @@ assert.strictEqual(rules.evaluate({ family_id: EXPONENTIAL, a: 1, b: 2, c: -1 },
 assert.strictEqual(rules.evaluate({ family_id: HYPERBOLA, a: 6, b: 2, c: 1 }, 5), 3);
 assert.strictEqual(rules.evaluate({ family_id: HYPERBOLA, a: 6, b: 2, c: 1 }, 2), null, 'nothing exists on the asymptote');
 assert.strictEqual(rules.evaluate({ family_id: SLANTED, a: 4, b: 0, c: 2 }, 2), 4);
+assert.strictEqual(rules.evaluate({ family_id: BELL, a: 6, b: 1, c: 4 }, 1), 6, 'a bell curve peaks at b');
+assert.strictEqual(rules.evaluate({ family_id: BELL, a: 6, b: 1, c: 4 }, 3), 3, 'and halves two steps away when c is 4');
+assert.strictEqual(rules.evaluate({ family_id: S_CURVE, a: 8, b: 0, c: -4 }, 0), 0, 'an S-curve is halfway up at b');
+assert.strictEqual(rules.evaluate({ family_id: QUARTIC, a: 2, b: 0, c: 3 }, 3), 0, 'a quartic touches zero at b plus or minus c');
+assert.strictEqual(rules.evaluate({ family_id: INVERSE_SQUARE, a: -4, b: 2, c: 3 }, 4), 2);
+assert.strictEqual(rules.evaluate({ family_id: INVERSE_SQUARE, a: -4, b: 2, c: 3 }, 2), null);
+assert.strictEqual(rules.evaluate({ family_id: TANGENT, a: 1, b: 8, c: 0 }, 4), null, 'a tangent has an asymptote at half its period');
+assert.strictEqual(rules.pieces({ family_id: TANGENT, a: 1, b: 8, c: 0 }), 3, 'and is in three pieces');
 
 const formula = (familyId, a, b, c) => rules.describe({ family_id: familyId, a, b, c });
 assert.strictEqual(formula(LINE, 3, -2, 0), 'y = \\frac{3}{2}x - 2');
@@ -36,6 +45,11 @@ assert.strictEqual(formula(EXPONENTIAL, 1, -2, 3), 'y = 2^{-\\frac{x}{2}} + 3');
 assert.strictEqual(formula(HYPERBOLA, 3, 2, 1), 'y = \\frac{3}{x - 2} + 1');
 assert.strictEqual(formula(HYPERBOLA, -3, 0, 0), 'y = -\\frac{3}{x}');
 assert.strictEqual(formula(SLANTED, -4, 1, 1), 'y = \\frac{1}{2}x - \\frac{4}{x - 1}');
+assert.strictEqual(formula(BELL, 6, 1, 4), 'y = 6 \\times 2^{-\\frac{(x - 1)^2}{4}}');
+assert.strictEqual(formula(S_CURVE, -6, 2, 3), 'y = -\\frac{6}{1 + 2^{-(x - 2)}} + 3');
+assert.strictEqual(formula(QUARTIC, 2, 0, 3), 'y = \\frac{1}{32}\\left(x^2 - 9\\right)^2');
+assert.strictEqual(formula(INVERSE_SQUARE, -4, 2, 3), 'y = -\\frac{4}{(x - 2)^2} + 3');
+assert.strictEqual(formula(TANGENT, -2, 8, 1), 'y = -2\\tan\\left(\\frac{\\pi x}{8}\\right) + 1');
 
 const steep = { family_id: LINE, a: 6, b: 0, c: 0 };
 const curve = rules.visibleCurve(steep);
@@ -45,7 +59,9 @@ assert.strictEqual(curve[0], null, 'y = 3x is off the bottom at the left edge');
 
 assert.deepStrictEqual(rules.exits(steep).map((exit) => exit.side), ['bottom', 'top']);
 const hyperbola = { family_id: HYPERBOLA, a: 3, b: 0, c: 0 };
-assert.deepStrictEqual(rules.exits(hyperbola).map((exit) => exit.side), ['bottom', 'top']);
+assert.deepStrictEqual(rules.exits(hyperbola).map((exit) => exit.side), ['bottom', 'top', 'left', 'right']);
+assert.deepStrictEqual(rules.exits(hyperbola).find((exit) => exit.side === 'left'), { output: -0.3, side: 'left' },
+  'side arrows sit at the height where the curve meets the edge');
 assert.strictEqual(rules.asymptotes(hyperbola).length, 2);
 assert.strictEqual(rules.asymptotes(steep).length, 0);
 
@@ -112,19 +128,19 @@ const bowl = { family_id: PARABOLA, a: 2, b: 0, c: -5 };
 const bowlCurve = rules.visibleCurve(bowl);
 const shifted = rules.judge(traced(bowlCurve, 1.5, 1), bowl);
 assert.ok(shifted.accuracy < 85, `a parabola drawn 1.5 across and 1 up misses the pass mark, got ${shifted.accuracy}`);
-assert.strictEqual(shifted.closeEnough, true, 'but it is the right shape, so it is accepted');
-assert.strictEqual(shifted.solved, true);
+assert.strictEqual(shifted.closeEnough, true, 'but it is the right shape, so it can be accepted');
+assert.strictEqual(shifted.solved, false, 'only on the last attempt, which the server decides');
 assert.ok(rules.scoreFor(shifted.accuracy, 1, 0) < rules.scoreFor(100, 1, 0), 'and it scores less than a perfect one');
 
 const spotOn = rules.judge(traced(bowlCurve), bowl);
 assert.strictEqual(spotOn.closeEnough, false, 'a drawing that passes outright is not marked as close enough');
 
 const upsideDown = rules.judge(traced(bowlCurve.map((value) => (value === null ? null : -value))), bowl);
-assert.strictEqual(upsideDown.solved, false, 'an upside-down parabola is not accepted');
+assert.strictEqual(upsideDown.closeEnough, false, 'an upside-down parabola is not accepted');
 const farOff = rules.judge(traced(bowlCurve, 5, 0), bowl);
-assert.strictEqual(farOff.solved, false, 'the right shape five units to one side is not accepted');
-assert.strictEqual(rules.judge(flatLine(-5), bowl).solved, false, 'a flat line is not a parabola');
-assert.strictEqual(rules.judge(flatLine(9), gentle).solved, false);
+assert.strictEqual(farOff.closeEnough, false, 'the right shape five units to one side is not accepted');
+assert.strictEqual(rules.judge(flatLine(-5), bowl).closeEnough, false, 'a flat line is not a parabola');
+assert.strictEqual(rules.judge(flatLine(9), gentle).closeEnough, false);
 
 const vertical = rules.judge([[[0, -9], [0, 9]]], steep);
 assert.ok(vertical.accuracy > flat.accuracy, 'a vertical line through a steep curve beats a flat one');
@@ -152,7 +168,7 @@ assert.strictEqual(rules.pieces({ family_id: EXPONENTIAL, a: 1, b: 1, c: 0 }), 1
 const swapped = { family_id: HYPERBOLA, a: -5, b: 0, c: -2 };
 const wrongSide = rules.judge([[[0.3, 9], [0.3, 3]], [[-0.3, -3], [-0.3, -9]]], swapped);
 assert.ok(wrongSide.levels.flat().every((level) => level === 4), 'branches drawn on the wrong side of the asymptote are way off');
-assert.strictEqual(wrongSide.solved, false, 'the wrong-side drawing is not even close enough');
+assert.strictEqual(wrongSide.closeEnough, false, 'the wrong-side drawing is not even close enough');
 const rightSide = rules.judge([[[-0.6, 9], [-0.8, 4]], [[0.8, -8], [0.6, -10]]], swapped);
 assert.ok(rightSide.levels.flat().every((level) => level === 0), 'branches drawn on the right side are spot on');
 const bridge = rules.judge([[[-0.5, 8], [0.5, -9]], [[5, -3], [6, -3]]], swapped);
@@ -165,6 +181,26 @@ assert.ok(crossed.every((level, index) => (Math.abs(crossingStroke[index][0]) <=
 const [whole] = traced(rules.visibleCurve(swapped));
 const branches = [whole.filter(([x]) => x < 0), whole.filter(([x]) => x > 0)];
 assert.strictEqual(rules.judge(branches, swapped).accuracy, 100, 'tracing each branch is still perfect');
+
+const tightWave = { family_id: WAVE, a: 5, b: 4, c: 3 };
+const underPeak = [];
+for (let x = -9; x <= 9.001; x += 0.1) underPeak.push([x, 3]);
+const peakLevels = rules.judge([underPeak], tightWave).levels[0];
+const belowPeak = peakLevels.filter((_level, index) => Math.abs(underPeak[index][0] + 6) < 0.3);
+assert.ok(belowPeak.length > 0 && belowPeak.every((level) => level === 4),
+  'a flat line under the peak of a tight wave is red there, not green from the steep sides beside it');
+
+const fastWave = { family_id: WAVE, a: 5, b: 2, c: 0 };
+const acrossWave = [];
+for (let x = -9.5; x <= 9.5; x += 0.05) acrossWave.push([x, 0]);
+assert.ok(rules.judge([acrossWave], fastWave).accuracy <= 50,
+  'a flat line cutting through every slope of a wave does not count as following those slopes');
+const shakyWave = [];
+rules.visibleCurve(fastWave).forEach((output, column) => {
+  if (output !== null) shakyWave.push([rules.inputFor(column) + 0.1 * Math.sin(column * 2.7), output + 0.1 * Math.cos(column * 1.9)]);
+});
+assert.strictEqual(rules.judge([shakyWave.filter(([x]) => Math.abs(x) <= 10)], fastWave).accuracy, 100,
+  'but a shaky tracing that follows the wave still scores full marks');
 
 assert.strictEqual(rules.scoreFor(100, 1, 0), 1000, 'a perfect first go with no hints is full marks');
 assert.strictEqual(rules.scoreFor(92, 1, 0), 920);
@@ -213,7 +249,8 @@ for (let day = 0; day < 365; day += 1) {
     assert.ok(!rules.describe(machine).includes('NaN') && !rules.describe(machine).includes('undefined'));
     assert.ok(rules.inkFor(machine) >= 30 && rules.hintDots(machine).length === 3);
     const gaps = rules.wholeCurve(machine).filter((output) => output === null).length;
-    assert.ok(gaps <= 1, `the curve on ${date} must not start or stop partway across`);
+    const walls = rules.asymptotes(machine).filter((line) => line.kind === 'vertical').length;
+    assert.ok(gaps <= walls, `the curve on ${date} must not start or stop partway across`);
     assert.doesNotThrow(() => katex.renderToString(rules.describe(machine), { output: 'mathml' }));
     seen.add(machine.family_id);
     if (machine.extra_family_id) {
@@ -224,7 +261,7 @@ for (let day = 0; day < 365; day += 1) {
   }
   assert.strictEqual(rules.makeMachine(date, 1).extra_family_id, null, 'the easy curve is always a single kind');
 }
-assert.strictEqual(seen.size, 9, 'every family turns up during the year');
+assert.strictEqual(seen.size, 14, 'every family turns up during the year');
 assert.ok(mixes > 150 && mixes < 600, `a good share of medium and hard curves are mixes, got ${mixes}`);
 
 for (let seed = 1; seed < 3000; seed += 37) {

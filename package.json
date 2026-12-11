@@ -1,5 +1,5 @@
 {
-  "name": "placeholder",
+  "name": "close-enough",
   "version": "0.1.0",
   "private": true,
   "description": "A daily puzzle about working out the rule hidden inside a machine.",
@@ -10,7 +10,8 @@
     "watch": "node --watch src/server.js",
     "check": "node --check src/server.js && node --check src/db.js && node --check src/rules.js && node --check src/auth.js && node --check public/app.js && node --check public/graph.js && node --check public/theme.js",
     "test": "node scripts/check.js",
-    "test:browser": "node scripts/browser-check.js"
+    "test:browser": "node scripts/browser-check.js",
+    "icons": "node scripts/icons.js"
   },
   "dependencies": {
     "express": "^5.1.0",

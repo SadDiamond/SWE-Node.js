@@ -7,3 +7,5 @@ public/fonts
 scripts
 src
 public/media
+docs/storyboard
+docs/testing

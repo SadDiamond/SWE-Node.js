@@ -1,16 +1,8 @@
 README.md
 database/queries.sql
 database/schema.sql
-docs/algorithms.md
-docs/database.md
 docs/files.txt
 docs/folders.txt
-docs/journal.md
-docs/queries.md
-docs/storyboard.md
-docs/structure.md
-docs/testing.md
-docs/viva.md
 package.json
 public/account.html
 public/app.js

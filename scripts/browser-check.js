@@ -102,8 +102,14 @@ async function main() {
       await page.locator('#days a').nth(4).click();
       await page.waitForSelector('#tabs li');
       assert.match(await page.locator('h1').textContent(), /\d+ [A-Z][a-z]+/);
-      await draw(page, across);
-      await page.waitForFunction(() => /\d+%/.test(document.querySelector('#form-status').textContent));
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
+        await draw(page, across);
+        await page.waitForFunction((count) => document.querySelectorAll('#goes .used').length === count
+          || !document.querySelector('#result').hidden, attempt);
+        if (await page.locator('#result').isVisible()) break;
+      }
+      await page.waitForSelector('#result:not([hidden])');
+      assert.ok((await page.locator('#result-formula').textContent()).length > 0, "a past day's formula is shown to guests");
     });
 
     await check('a logged in player keeps their attempts after reloading', async () => {
@@ -215,6 +221,19 @@ async function main() {
       assert.strictEqual(last.solved, true, 'on the last attempt it counts as cracked');
     });
 
+    await check('switching back and forth leaves nothing behind', async () => {
+      const flipping = await newPage(await browser.newContext({ colorScheme: 'dark' }));
+      await flipping.goto(`${SITE}/past.html`);
+      for (const expected of ['light', 'dark', 'light', 'dark']) {
+        await flipping.click('#theme-button');
+        await flipping.waitForFunction(() => !document.documentElement.dataset.going);
+        const state = await flipping.evaluate(() => ({
+          theme: document.documentElement.dataset.theme, leftover: document.getAnimations().length
+        }));
+        assert.deepStrictEqual(state, { theme: expected, leftover: 0 });
+      }
+    });
+
     await check('the theme button switches modes and remembers the choice', async () => {
       const themed = await newPage(await browser.newContext({ colorScheme: 'light' }));
       const background = () => themed.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -222,11 +241,13 @@ async function main() {
       const light = await background();
       assert.strictEqual(await themed.locator('#theme-button').textContent(), 'Dark mode');
       await themed.click('#theme-button');
+      await themed.waitForFunction(() => !document.documentElement.dataset.going);
       assert.notStrictEqual(await background(), light, 'the page turns dark');
       await themed.goto(`${SITE}/stats.html`);
       assert.notStrictEqual(await background(), light, 'the choice is kept on the next page');
       assert.strictEqual(await themed.locator('#theme-button').textContent(), 'Light mode');
       await themed.click('#theme-button');
+      await themed.waitForFunction(() => !document.documentElement.dataset.going);
       assert.strictEqual(await background(), light, 'and it switches back');
     });
 

@@ -12,10 +12,14 @@ const publicDirectory = path.join(__dirname, '..', 'public');
 
 app.disable('x-powered-by');
 app.use(express.json({ limit: '100kb' }));
+app.use((request, _response, next) => {
+  if (!request.body || typeof request.body !== 'object') request.body = {};
+  next();
+});
 
 app.use((_request, response, next) => {
   response.set({
-    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY'
@@ -55,8 +59,11 @@ app.post('/api/signup', route(async (request, response) => {
   if (!/^[a-z0-9_]{3,20}$/.test(username)) {
     return response.status(400).json({ error: 'Usernames need 3 to 20 letters, numbers or underscores.' });
   }
-  if (password.length < 8 || password.length > 100) {
+  if (password.length < 8) {
     return response.status(400).json({ error: 'Passwords need at least 8 characters.' });
+  }
+  if (password.length > 100) {
+    return response.status(400).json({ error: 'Passwords can be up to 100 characters long.' });
   }
   const taken = await all('SELECT id FROM users WHERE username = ?', [username]);
   if (taken.length > 0) {
@@ -64,10 +71,17 @@ app.post('/api/signup', route(async (request, response) => {
   }
 
   const salt = auth.newSalt();
-  const result = await run(
-    'INSERT INTO users (username, display_name, password_hash, password_salt) VALUES (?, ?, ?, ?)',
-    [username, displayName, auth.hashPassword(password, salt), salt]
-  );
+  const hash = await auth.hashPassword(password, salt);
+  let result;
+  try {
+    result = await run(
+      'INSERT INTO users (username, display_name, password_hash, password_salt) VALUES (?, ?, ?, ?)',
+      [username, displayName, hash, salt]
+    );
+  } catch (error) {
+    if (error.code === 'SQLITE_CONSTRAINT') return response.status(409).json({ error: 'That username is taken.' });
+    throw error;
+  }
   await auth.startSession(response, result.id);
   response.status(201).json({ id: result.id });
 }));
@@ -77,7 +91,7 @@ app.post('/api/login', route(async (request, response) => {
   const password = typeof request.body.password === 'string' ? request.body.password : '';
 
   const users = await all('SELECT * FROM users WHERE username = ?', [username]);
-  if (users.length === 0 || !auth.passwordMatches(password, users[0])) {
+  if (!(await auth.passwordMatches(password, users[0]))) {
     return response.status(401).json({ error: 'Wrong username or password.' });
   }
   await run("DELETE FROM sessions WHERE expires_at <= datetime('now')");
@@ -251,12 +265,12 @@ app.get('/api/endless', route(async (request, response) => {
 }));
 
 app.post('/api/machines/:id/go', route(async (request, response) => {
-  const { drawing } = request.body;
   let { go, hints } = request.body;
 
-  if (!rules.validDrawing(drawing)) {
+  if (!rules.validDrawing(request.body.drawing)) {
     return response.status(400).json({ error: "That drawing didn't come through properly. Try again." });
   }
+  const drawing = rules.thinned(request.body.drawing);
   const machine = await findMachine(request.params.id);
   if (!machine) return response.status(404).json({ error: "We couldn't find that curve." });
   if (drawing.length > rules.pieces(machine)) {
@@ -495,6 +509,9 @@ app.use((error, _request, response, _next) => {
   }
   if (error.type === 'entity.too.large') {
     return response.status(413).json({ error: 'That drawing has too much detail. Try a simpler line.' });
+  }
+  if (error.code === 'SQLITE_CONSTRAINT') {
+    return response.status(409).json({ error: 'That was sent twice. Reload the page to see where you are.' });
   }
   console.error(error);
   response.status(500).json({ error: 'Something went wrong on our end. Try again.' });

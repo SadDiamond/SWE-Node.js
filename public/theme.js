@@ -17,13 +17,44 @@ document.addEventListener('DOMContentLoaded', () => {
   const label = () => {
     button.textContent = isDark() ? 'Light mode' : 'Dark mode';
   };
-  button.addEventListener('click', () => {
-    root.dataset.theme = isDark() ? 'light' : 'dark';
+  const switchTheme = (next) => {
+    root.dataset.theme = next;
     try {
-      localStorage.setItem(THEME, root.dataset.theme);
+      localStorage.setItem(THEME, next);
     } catch {
     }
     label();
+  };
+
+  button.addEventListener('click', () => {
+    const next = isDark() ? 'light' : 'dark';
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      switchTheme(next);
+      return;
+    }
+    const box = button.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const reach = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const circles = [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`];
+    root.dataset.going = next;
+    const transition = document.startViewTransition(() => switchTheme(next));
+    let spread = null;
+    transition.ready.then(() => {
+      spread = root.animate(
+        { clipPath: next === 'dark' ? circles : circles.reverse() },
+        {
+          duration: 380,
+          easing: 'cubic-bezier(0.2, 0.6, 0.3, 1)',
+          fill: 'forwards',
+          pseudoElement: next === 'dark' ? '::view-transition-new(root)' : '::view-transition-old(root)'
+        }
+      );
+    });
+    transition.finished.finally(() => {
+      if (spread) spread.cancel();
+      delete root.dataset.going;
+    });
   });
   systemDark.addEventListener('change', label);
   label();

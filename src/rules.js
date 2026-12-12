@@ -12,6 +12,8 @@ const REACH = 10;
 const SHAPE_SHIFTS = [-2, -1, 0, 1, 2];
 const SHAPE_SIZES = [0.85, 1, 1.15];
 const SHAPE_FLOOR = 30;
+const SHAPE_TOLERANCE = 0.4;
+const FINE_SHIFTS = [-0.5, -0.25, 0, 0.25, 0.5];
 const NUDGE_FROM_LEVEL = 3;
 const NUDGE_SPACING = 1.5;
 const INK_TO_SPARE = 1.5;
@@ -334,7 +336,19 @@ function accuracyOf(strokes, whole, visible, walls) {
   return ((precision + coverage) / 2) * 100;
 }
 
+function curveLength(visible) {
+  let length = 0;
+  for (const branch of visible) {
+    for (let column = 1; column < branch.length; column += 1) {
+      if (branch[column] === null || branch[column - 1] === null) continue;
+      length += Math.hypot(inputFor(column) - inputFor(column - 1), branch[column] - branch[column - 1]);
+    }
+  }
+  return length;
+}
+
 function rightShape(strokes, whole, visible, walls) {
+  if (inkUsed(strokes) * SHAPE_SIZES[SHAPE_SIZES.length - 1] < curveLength(visible) * 0.5) return false;
   const light = strokes.map((stroke) => stroke.filter((_point, index) => index % 4 === 0 || index === stroke.length - 1));
   const points = light.flat();
   const middleX = (Math.min(...points.map(([x]) => x)) + Math.max(...points.map(([x]) => x))) / 2;
@@ -347,8 +361,23 @@ function rightShape(strokes, whole, visible, walls) {
           middleX + (x - middleX) * scale + across,
           middleY + (y - middleY) * scale + up
         ]));
-        if (accuracyOf(moved, whole, visible, walls) >= SOLVED_AT) return true;
+        if (followsClosely(moved, whole, walls) && accuracyOf(moved, whole, visible, walls) >= SOLVED_AT) return true;
       }
+    }
+  }
+  return false;
+}
+
+function followsClosely(strokes, whole, walls) {
+  const points = strokes.flat();
+  const tightest = (across, up) => {
+    const distances = points.map(([x, y]) => nearestOnCurve(x + across, y + up, whole, walls).distance).sort((a, b) => a - b);
+    return distances[Math.floor(distances.length * 0.9)];
+  };
+  if (tightest(0, 0) > SHAPE_TOLERANCE + 0.75) return false;
+  for (const across of FINE_SHIFTS) {
+    for (const up of FINE_SHIFTS) {
+      if (tightest(across, up) <= SHAPE_TOLERANCE) return true;
     }
   }
   return false;
@@ -368,6 +397,19 @@ function validDrawing(strokes) {
     }
   }
   return points <= MOST_POINTS;
+}
+
+const THINNEST = 0.04;
+
+function thinned(strokes) {
+  return strokes.map((stroke) => {
+    const kept = [stroke[0]];
+    for (const point of stroke.slice(1, -1)) {
+      const [lastX, lastY] = kept[kept.length - 1];
+      if (Math.hypot(point[0] - lastX, point[1] - lastY) >= THINNEST) kept.push(point);
+    }
+    return [...kept, stroke[stroke.length - 1]];
+  });
 }
 
 const MAX_HINTS = 3;
@@ -696,5 +738,5 @@ module.exports = {
   LINE, PARABOLA, V_SHAPE, CUBIC, WAVE, CUBE_ROOT, EXPONENTIAL, HYPERBOLA, SLANTED,
   BELL, S_CURVE, QUARTIC, INVERSE_SQUARE, TANGENT,
   asymptotes, describe, numberMaker, evaluate, exits, fillHistory, inputFor, judge, machineFromSeed, machinesFor, makeMachine,
-  hintDots, inkFor, inkUsed, kindName, pastDates, pieces, scoreFor, shapeOf, todayDate, stopsShort, validDrawing, visibleBranches, visibleCurve, wholeCurve
+  hintDots, inkFor, inkUsed, kindName, pastDates, pieces, scoreFor, shapeOf, thinned, todayDate, stopsShort, validDrawing, visibleBranches, visibleCurve, wholeCurve
 };

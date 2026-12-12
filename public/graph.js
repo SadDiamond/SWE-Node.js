@@ -28,7 +28,11 @@ function graphPosition(svg, event, limit) {
   };
 }
 
-function drawGrid(svg, scale, limit) {
+function coveredByExit(exits, side, along) {
+  return exits.some((exit) => exit.side === side && Math.abs((exit.input ?? exit.output) - along) < 1.5);
+}
+
+function drawGrid(svg, scale, limit, exits) {
   svg.append(svgElement('rect', { class: 'paper', x: 0, y: 0, width: scale.size, height: scale.size }));
 
   for (let value = -limit; value <= limit; value += 1) {
@@ -47,13 +51,16 @@ function drawGrid(svg, scale, limit) {
   for (const value of [-limit, -limit / 2, limit / 2, limit]) {
     const nearEdge = Math.abs(value) === limit;
     const label = String(value);
-    svg.append(
+    const acrossCovered = nearEdge && coveredByExit(exits, value < 0 ? 'left' : 'right', 0);
+    const upCovered = nearEdge && coveredByExit(exits, value < 0 ? 'bottom' : 'top', 0);
+    if (!acrossCovered) svg.append(
       svgElement('text', {
         class: 'tick',
         x: scale.xFor(value) + (value < 0 && nearEdge ? 4 : -4),
         y: scale.yFor(0) + 16,
         'text-anchor': value < 0 && nearEdge ? 'start' : 'end'
-      }, label),
+      }, label));
+    if (!upCovered) svg.append(
       svgElement('text', {
         class: 'tick',
         x: scale.xFor(0) - 6,
@@ -136,7 +143,7 @@ function drawGraph(svg, picture, limit) {
 
   svg.replaceChildren();
   svg.setAttribute('viewBox', `0 0 ${scale.size} ${scale.size}`);
-  drawGrid(svg, scale, limit);
+  drawGrid(svg, scale, limit, picture.exits);
 
   if (picture.ghost) {
     const faded = svgElement('g', { class: 'faded' });
@@ -220,18 +227,26 @@ function drawGraph(svg, picture, limit) {
     }));
   }
 
-  if (picture.percent !== null) {
-    svg.append(svgElement('text', {
-      class: 'percent',
-      x: scale.size / 2,
-      y: scale.size / 2,
-      'font-size': scale.size * 0.24,
-      'text-anchor': 'middle',
-      'dominant-baseline': 'middle'
-    }, `${picture.percent}%`));
-  }
+  svg.setAttribute('aria-label', describeGraph(picture, limit));
+}
 
-  svg.setAttribute('aria-label', `Graph from -${limit} to ${limit}.`
-    + (picture.percent !== null ? ` Your last attempt scored ${picture.percent}%.` : '')
-    + (picture.curve ? ' The real curve is shown.' : ''));
+function describeGraph(picture, limit) {
+  const number = (value) => String(Math.round(value * 10) / 10);
+  const exits = picture.exits.map((exit) => (exit.input === undefined
+    ? `the ${exit.side} edge at y = ${number(exit.output)}`
+    : `the ${exit.side} edge at x = ${number(exit.input)}`));
+  const parts = [`Graph from -${limit} to ${limit}.`];
+  if (picture.curve) {
+    parts.push('The real curve is shown.');
+  } else if (exits.length > 0) {
+    parts.push(`The curve goes off ${exits.join(', ')}.`);
+  } else {
+    parts.push("The curve doesn't go off the graph.");
+  }
+  if (picture.dots.length > 0) parts.push(`Hint spots at ${picture.dots.map(([x, y]) => `(${number(x)}, ${number(y)})`).join(', ')}.`);
+  if (picture.percent !== null) parts.push(`Your last attempt scored ${picture.percent}%.`);
+  if (!picture.curve && (picture.missed.some(Boolean) || picture.missedRows.some(Boolean))) {
+    parts.push('Grey bars on the edges show parts of the curve you have not drawn yet.');
+  }
+  return parts.join(' ');
 }

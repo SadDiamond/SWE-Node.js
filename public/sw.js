@@ -1,9 +1,10 @@
-const CACHE = 'close-enough-v1';
+const CACHE = 'close-enough-v2';
 const FILES = [
   '/', '/endless.html', '/past.html', '/history.html', '/stats.html', '/account.html',
   '/styles.css', '/app.js', '/graph.js', '/theme.js',
-  '/fonts/patrick-hand.woff2', '/icon.svg', '/icon-dark.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable.png',
-  '/apple-touch-icon.png', '/manifest.json'
+  '/fonts/patrick-hand.woff2', '/fonts/nunito-400.woff2', '/fonts/nunito-600.woff2', '/fonts/nunito-700.woff2', '/icon.svg', '/icon-dark.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable.png',
+  '/apple-touch-icon.png', '/manifest.json',
+  '/media/how-to-play.webm', '/media/how-to-play.mp4', '/media/how-to-play.png'
 ];
 
 self.addEventListener('install', (event) => {

@@ -70,15 +70,21 @@ const SEEN_HOW_TO_PLAY = 'seenHowToPlay';
 
 function setUpHowToPlay() {
   const dialog = find('#how-to-play');
-  find('#open-how-to-play').addEventListener('click', () => dialog.showModal());
+  const demo = find('#demo');
+  const open = () => {
+    dialog.showModal();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) demo.play().catch(() => {});
+  };
+  find('#open-how-to-play').addEventListener('click', open);
   find('#close-how-to-play').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => demo.pause());
   try {
     if (localStorage.getItem(SEEN_HOW_TO_PLAY)) return;
     localStorage.setItem(SEEN_HOW_TO_PLAY, 'yes');
   } catch {
     return;
   }
-  dialog.showModal();
+  open();
 }
 
 async function playPage(endless) {
@@ -164,14 +170,8 @@ async function playPage(endless) {
     });
   }
 
-  let percentTimer = null;
   function flashPercent(value) {
     percent = value;
-    clearTimeout(percentTimer);
-    percentTimer = setTimeout(() => {
-      percent = null;
-      showGraph();
-    }, 1800);
   }
 
   function countUp(target, from, to) {
@@ -299,8 +299,13 @@ async function playPage(endless) {
         lines.push(`${hints === 1 ? '1 hint' : `${hints} hints`}: -${hints * game.hintPenalty}`);
       }
       find('#result-working').replaceChildren(...lines.map((line) => element('li', line)));
-      find('#result-family').textContent = result.familyName;
-      find('#result-formula').replaceChildren(mathNode(result.formulaMath));
+      const keptBack = Boolean(result.keptBack);
+      document.querySelectorAll('#result .answer').forEach((part) => { part.hidden = keptBack; });
+      find('#result-kept').hidden = !keptBack;
+      if (!keptBack) {
+        find('#result-family').textContent = result.familyName;
+        find('#result-formula').replaceChildren(mathNode(result.formulaMath));
+      }
 
       const more = rounds.some((item) => !item.result);
       let nextLabel = 'Next curve';
@@ -355,11 +360,11 @@ async function playPage(endless) {
     if (!next) return showSummary();
 
     round = next;
-    clearTimeout(percentTimer);
     percent = null;
     message('');
     showRound();
     find('#tabs').scrollIntoView({ block: 'nearest' });
+    graph.focus({ preventScroll: true });
   });
 
   find('#copy-result').addEventListener('click', async () => {
@@ -401,7 +406,6 @@ async function playPage(endless) {
       round.missed = [];
       round.missedRows = [];
     }
-    clearTimeout(percentTimer);
     percent = null;
     strokeLength = 0;
     round.strokes.push([rounded(position)]);
@@ -467,7 +471,7 @@ async function playPage(endless) {
         const joined = result.levels.some((stroke) => stroke.includes(5));
         let advice = 'Trace over the green bits and fix the rest.';
         if (result.closeEnough) advice = "You've got the right shape, but it's a bit out of place. Try drawing it closer.";
-        message(`${result.accuracy}%. ${advice}`
+        find('#form-status').replaceChildren(element('strong', `${result.accuracy}%`, 'percent'), ` ${advice}`
           + (joined ? " The grey bit is where your line joins two pieces of the curve that aren't connected." : ''));
       }
       saveGuestRun();
@@ -634,9 +638,12 @@ async function statsPage() {
   find('#stat-found').textContent = `${totals.found} of ${totals.played}`;
   find('#stat-average').textContent = totals.average_score ?? '-';
   find('#stat-goes').textContent = totals.average_goes ?? '-';
-  find('#stat-best-day').textContent = stats.bestDay
-    ? `${stats.bestDay.points} on ${shortDate(stats.bestDay.date)}`
-    : '-';
+  if (stats.bestDay) {
+    const day = new Date(`${stats.bestDay.date}T00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+    find('#stat-best-day').replaceChildren(String(stats.bestDay.points), element('span', ` on ${day}`, 'figure-note'));
+  } else {
+    find('#stat-best-day').textContent = '-';
+  }
 
   stats.byDifficulty.forEach((row) => {
     addRow(find('#difficulty-rows'), [SLOT_NAMES[row.slot], row.played, row.found, row.average_score, row.average_goes]);

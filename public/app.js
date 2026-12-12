@@ -29,7 +29,9 @@ async function request(url, options = {}) {
   try {
     response = await fetch(url, options);
   } catch (_error) {
-    throw new Error("You're offline, and this needs a connection to the server.");
+    const error = new Error("You're offline, and this needs a connection to the server.");
+    error.offline = true;
+    throw error;
   }
 
   const isJson = (response.headers.get('Content-Type') || '').includes('application/json');
@@ -756,7 +758,11 @@ const pages = {
 };
 
 async function start() {
-  const me = await request('/api/me');
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  const me = await request('/api/me').catch((error) => {
+    if (error.offline) return { user: null };
+    throw error;
+  });
   currentUser = me.user;
   if (currentUser) {
     find('#account-link').textContent = currentUser.display_name;
@@ -765,4 +771,9 @@ async function start() {
   await pages[document.body.dataset.page]();
 }
 
-start().catch((error) => message(error.message));
+start().catch((error) => {
+  if (!error.offline) return message(error.message);
+  const main = find('main');
+  main.classList.add('offline');
+  main.prepend(element('p', error.message, 'offline-note'));
+});

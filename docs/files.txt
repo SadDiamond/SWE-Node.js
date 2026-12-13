@@ -5,6 +5,7 @@ docs/folders.txt
 package.json
 public/account.html
 public/app.js
+public/curves.js
 public/endless.html
 public/graph.js
 public/history.html

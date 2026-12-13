@@ -27,6 +27,7 @@ app.use((_request, response, next) => {
   next();
 });
 app.use(express.static(publicDirectory, { extensions: ['html'] }));
+app.use('/katex', express.static(path.join(path.dirname(require.resolve('katex/package.json')), 'dist')));
 app.use('/api', (request, response, next) => {
   response.set('Cache-Control', 'no-store');
   next();
@@ -105,20 +106,18 @@ app.post('/api/logout', route(async (request, response) => {
 }));
 
 async function findCurve(id) {
-  const endless = /^r(\d{1,10})s([1234])$/.exec(id);
+  const endless = /^r(\d{1,10})s([123])$/.exec(id);
   if (endless) {
     const slot = Number(endless[2]);
     const curve = rules.curveFromSeed(Number(endless[1]), slot);
-    const types = await all('SELECT id, name, description FROM curve_types');
-    const typeOf = (typeId) => types.find((type) => type.id === typeId) || {};
     return {
       ...curve,
       id,
       slot,
       endless: true,
-      type_name: typeOf(curve.type_id).name,
-      type_description: typeOf(curve.type_id).description,
-      extra_name: curve.extra_type_id ? typeOf(curve.extra_type_id).name : null
+      type_name: rules.TYPES[curve.type_id].name,
+      type_description: rules.TYPES[curve.type_id].description,
+      extra_name: curve.extra_type_id ? rules.TYPES[curve.extra_type_id].name : null
     };
   }
 
@@ -151,17 +150,7 @@ async function openPlay(userId, curve) {
 }
 
 function reveal(curve, accuracy, found, attempts, hints) {
-  return {
-    accuracy,
-    found,
-    finished: true,
-    score: rules.scoreFor(accuracy, attempts, hints),
-    curve: rules.visibleBranches(curve),
-    typeName: rules.kindName(curve),
-    formula: rules.describe(curve),
-    formulaMath: formulaMath(curve, true),
-    asymptotes: rules.asymptotes(curve)
-  };
+  return { ...rules.revealed(curve, accuracy, found, attempts, hints), formulaMath: formulaMath(curve, true) };
 }
 
 async function savedState(userId, curve) {
@@ -297,30 +286,20 @@ app.post('/api/curves/:id/attempts', route(async (request, response) => {
     }
   }
 
-  const result = rules.judge(drawing, curve);
-  const lastAttempt = attempt === rules.MAX_ATTEMPTS;
-  result.found = result.found || (result.closeEnough && lastAttempt);
-  const finished = result.found || lastAttempt;
-  const reply = finished
-    ? reveal(curve, result.accuracy, result.found, attempt, hints)
-    : { accuracy: result.accuracy, found: false, finished: false };
-  reply.closeEnough = result.closeEnough;
-  reply.levels = result.levels;
-  reply.nudges = result.nudges;
-  reply.missed = result.missed;
-  reply.missedRows = result.missedRows;
+  const reply = rules.markAttempt(drawing, curve, attempt, hints);
+  if (reply.finished) reply.formulaMath = formulaMath(curve, true);
 
   if (play) {
     await run(
       'INSERT INTO attempts (play_id, number, drawing, accuracy) VALUES (?, ?, ?, ?)',
-      [play.id, attempt, JSON.stringify(drawing), result.accuracy]
+      [play.id, attempt, JSON.stringify(drawing), reply.accuracy]
     );
-    if (finished) {
+    if (reply.finished) {
       await run(
         `UPDATE plays
          SET attempts = ?, status = ?, accuracy = ?, score = ?, finished_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
-        [attempt, result.found ? 'found' : 'failed', result.accuracy, reply.score, play.id]
+        [attempt, reply.found ? 'found' : 'failed', reply.accuracy, reply.score, play.id]
       );
     } else {
       await run('UPDATE plays SET attempts = ? WHERE id = ?', [attempt, play.id]);
@@ -346,8 +325,7 @@ app.post('/api/curves/:id/hint', route(async (request, response) => {
   }
 
   if (play) await run('UPDATE plays SET hints = ? WHERE id = ?', [number, play.id]);
-  if (number === 1) return response.json({ shape: rules.shapeOf(curve) });
-  response.json({ dot: rules.hintDots(curve)[number - 2] });
+  response.json(rules.hintFor(curve, number));
 }));
 
 app.get('/api/types', route(async (_request, response) => {

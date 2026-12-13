@@ -29,7 +29,7 @@ async function request(url, options = {}) {
   try {
     response = await fetch(url, options);
   } catch (_error) {
-    const error = new Error("You're offline, and this needs a connection to the server.");
+    const error = new Error("You're offline, and this needs a connection to the server. Endless still works offline, though.");
     error.offline = true;
     throw error;
   }
@@ -87,13 +87,69 @@ function setUpHowToPlay() {
   open();
 }
 
+function offlineEndless() {
+  const asked = Number(new URLSearchParams(location.search).get('slot'));
+  const slot = [1, 2, 3].includes(asked) ? asked : 1 + Math.floor(Math.random() * 3);
+  const seed = 1 + Math.floor(Math.random() * 1999999999);
+  const made = Curves.curveFromSeed(seed, slot);
+  const curve = {
+    ...made,
+    type_name: Curves.TYPES[made.type_id].name,
+    type_description: Curves.TYPES[made.type_id].description,
+    extra_name: made.extra_type_id ? Curves.TYPES[made.extra_type_id].name : null
+  };
+  const game = {
+    date: null,
+    offline: true,
+    limit: Curves.LIMIT,
+    maxAttempts: Curves.MAX_ATTEMPTS,
+    maxHints: Curves.MAX_HINTS,
+    topScore: Curves.TOP_SCORE,
+    attemptPenalty: Curves.ATTEMPT_PENALTY,
+    hintPenalty: Curves.HINT_PENALTY,
+    shortestStroke: Curves.SHORTEST_STROKE,
+    mostPoints: Curves.MOST_POINTS,
+    curves: [{
+      id: `r${seed}s${slot}`,
+      slot,
+      strokesPerAttempt: Curves.pieces(curve),
+      ink: Curves.inkFor(curve),
+      exits: Curves.exits(curve),
+      saved: null
+    }]
+  };
+  return { game, curve };
+}
+
+async function answerOffline(curve, url, body) {
+  if (url.endsWith('/hint')) {
+    if (!Number.isInteger(body.number) || body.number < 1 || body.number > Curves.MAX_HINTS) {
+      throw new Error("You've used all your hints for this curve.");
+    }
+    return Curves.hintFor(curve, body.number);
+  }
+  const reply = Curves.markAttempt(body.drawing, curve, body.attempt, body.hints);
+  if (reply.finished) {
+    reply.formulaMath = katex.renderToString(reply.formula, { output: 'mathml', displayMode: true, throwOnError: false });
+  }
+  return reply;
+}
+
 async function playPage(endless) {
   setUpHowToPlay();
   const pastDate = endless ? null : new URLSearchParams(location.search).get('date');
   let address = '/api/today';
   if (endless) address = `/api/endless${location.search}`;
   if (pastDate) address = `/api/day/${encodeURIComponent(pastDate)}`;
-  const game = await request(address);
+  let game;
+  let offlineCurve = null;
+  try {
+    game = await request(address);
+  } catch (error) {
+    if (!endless || !error.offline) throw error;
+    ({ game, curve: offlineCurve } = offlineEndless());
+  }
+  const post = (url, body) => (offlineCurve ? answerOffline(offlineCurve, url, body) : send(url, body));
   const past = !endless && !game.today;
   const graph = find('#graph');
   const guestKey = endless || currentUser ? null : `guestRun:${game.date}`;
@@ -384,7 +440,7 @@ async function playPage(endless) {
     waiting = true;
     const asking = round;
     try {
-      const hint = await send(`/api/curves/${asking.id}/hint`, { number: hintsUsed(asking) + 1 });
+      const hint = await post(`/api/curves/${asking.id}/hint`, { number: hintsUsed(asking) + 1 });
       if (hint.shape) asking.shape = hint.shape;
       else asking.dots.push(hint.dot);
       saveGuestRun();
@@ -455,7 +511,7 @@ async function playPage(endless) {
     waiting = true;
     const marking = round;
     try {
-      const result = await send(`/api/curves/${marking.id}/attempts`, {
+      const result = await post(`/api/curves/${marking.id}/attempts`, {
         drawing: marking.strokes, attempt: marking.attempts + 1, hints: hintsUsed(marking)
       });
       marking.attempts += 1;

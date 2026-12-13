@@ -119,7 +119,18 @@ assert.strictEqual(rules.inkFor(gentle), 34, 'a gentle line 22.4 long gets half 
 assert.strictEqual(rules.inkFor({ type_id: PARABOLA, a: 4, b: 0, c: 9 }), 30, 'a short visible curve still gets the smallest amount');
 for (const slot of [1, 2, 3]) {
   const curve = rules.makeCurve('2026-11-13', slot);
-  const ownLength = rules.inkUsed(traced(rules.visibleCurve(curve)));
+  const pieces = [];
+  let piece = [];
+  rules.visibleCurve(curve).forEach((value, column) => {
+    if (value === null) {
+      if (piece.length > 1) pieces.push(piece);
+      piece = [];
+    } else {
+      piece.push([rules.inputFor(column), value]);
+    }
+  });
+  if (piece.length > 1) pieces.push(piece);
+  const ownLength = rules.inkUsed(pieces);
   assert.ok(rules.inkFor(curve) >= ownLength, 'there is always enough ink to draw the curve itself');
   assert.ok(rules.inkFor(curve) < 400, 'there is never enough to fill the graph');
 }

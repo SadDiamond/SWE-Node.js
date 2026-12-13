@@ -1,0 +1,157 @@
+-- ---------- 12 Nov: first tables (typing numbers into a machine) ----------
+-- CREATE TABLE IF NOT EXISTS families (
+--   id INTEGER PRIMARY KEY,
+--   name TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 3 AND 20),
+--   formula TEXT NOT NULL CHECK (length(formula) BETWEEN 3 AND 40),
+--   description TEXT NOT NULL CHECK (length(description) BETWEEN 10 AND 200)
+-- );
+-- CREATE TABLE IF NOT EXISTS machines (
+--   id INTEGER PRIMARY KEY,
+--   play_date TEXT NOT NULL UNIQUE CHECK (length(play_date) = 10),
+--   family_id INTEGER NOT NULL,
+--   a INTEGER NOT NULL CHECK (a BETWEEN -9 AND 9 AND a != 0),
+--   b INTEGER NOT NULL CHECK (b BETWEEN -20 AND 20),
+--   c INTEGER NOT NULL DEFAULT 0 CHECK (c BETWEEN -20 AND 20),
+--   difficulty INTEGER NOT NULL CHECK (difficulty BETWEEN 1 AND 3),
+--   FOREIGN KEY (family_id) REFERENCES families(id)
+-- );
+-- INSERT OR IGNORE INTO families (id, name, formula, description) VALUES
+--   (1, 'Straight line', 'a × x + b', 'Multiplies the input by one number, then adds another. ...'),
+--   (2, 'Curve', 'a × x² + b × x + c', 'Uses the input squared, so outputs bend into a U shape ...'),
+--   (3, 'Remainder', '(a × x + b) mod c', 'Works something out, then keeps only the remainder ...');
+
+-- ---------- 16 Nov: changed to drawing the curve ----------
+-- CREATE TABLE IF NOT EXISTS machines (
+--   id INTEGER PRIMARY KEY,
+--   play_date TEXT NOT NULL UNIQUE CHECK (length(play_date) = 10),
+--   family_id INTEGER NOT NULL,
+--   a INTEGER NOT NULL CHECK (a BETWEEN -9 AND 9 AND a != 0),
+--   b INTEGER NOT NULL CHECK (b BETWEEN -9 AND 9),
+--   c INTEGER NOT NULL CHECK (c BETWEEN -9 AND 9),
+--   FOREIGN KEY (family_id) REFERENCES families(id)
+-- );
+
+-- ---------- 20 Nov: three curves a day ----------
+-- INSERT OR IGNORE INTO machines
+--   (play_date, slot, family_id, a, b, c, extra_family_id, extra_a, extra_b, extra_c)
+-- VALUES ('2026-12-12', 1, 2, 2, 3, -4, NULL, NULL, NULL, NULL);
+-- SELECT machines.*, families.name AS family_name, families.description AS family_description,
+--   families.difficulty, extras.name AS extra_name
+-- FROM machines
+-- INNER JOIN families ON families.id = machines.family_id
+-- LEFT JOIN families AS extras ON extras.id = machines.extra_family_id
+-- WHERE machines.play_date = '2026-12-12'
+-- ORDER BY machines.slot;
+-- SELECT machines.*, families.name AS family_name, families.description AS family_description,
+--   families.difficulty, extras.name AS extra_name
+-- FROM machines
+-- INNER JOIN families ON families.id = machines.family_id
+-- LEFT JOIN families AS extras ON extras.id = machines.extra_family_id
+-- WHERE machines.id = 91 AND machines.play_date <= '2026-12-12';
+-- SELECT id, name, difficulty, description FROM families ORDER BY id;
+
+-- ---------- 28 Nov: accounts ----------
+-- PRAGMA foreign_keys = ON;
+-- PRAGMA user_version;
+-- DROP TABLE IF EXISTS goes; DROP TABLE IF EXISTS plays; DROP TABLE IF EXISTS machines; DROP TABLE IF EXISTS families;
+-- PRAGMA user_version = 9;
+-- SELECT id FROM users WHERE username = 'sam';
+-- INSERT INTO users (username, display_name, password_hash, password_salt)
+-- VALUES ('sam', 'Sam', '<128 hex characters>', '<32 hex characters>');
+-- SELECT * FROM users WHERE username = 'sam';
+-- DELETE FROM sessions WHERE expires_at <= datetime('now');
+-- INSERT INTO sessions (token, user_id, expires_at)
+-- VALUES ('<64 hex characters>', 1, datetime('now', '+30 days'));
+-- SELECT users.id, users.username, users.display_name, users.created_at
+-- FROM sessions
+-- INNER JOIN users ON users.id = sessions.user_id
+-- WHERE sessions.token = '<64 hex characters>' AND sessions.expires_at > datetime('now');
+-- DELETE FROM sessions WHERE token = '<64 hex characters>';
+
+-- ---------- 30 Nov: playing ----------
+-- SELECT * FROM plays WHERE user_id = 1 AND machine_id = 91;
+-- SELECT machines.slot
+-- FROM machines
+-- LEFT JOIN plays ON plays.machine_id = machines.id AND plays.user_id = 1
+-- WHERE machines.play_date = '2026-12-12' AND machines.slot < 3
+--   AND (plays.id IS NULL OR plays.status = 'playing');
+-- INSERT OR IGNORE INTO plays (user_id, machine_id) VALUES (1, 91);
+-- INSERT INTO goes (play_id, number, drawing, accuracy)
+-- VALUES (12, 1, '[[[-10,4.2],[-9.8,4.1]]]', 62);
+-- UPDATE plays SET goes = 2 WHERE id = 12;
+-- UPDATE plays
+-- SET goes = 2, status = 'solved', accuracy = 91, score = 810, finished_at = CURRENT_TIMESTAMP
+-- WHERE id = 12;
+-- UPDATE plays SET hints = 1 WHERE id = 12;
+-- SELECT drawing FROM goes WHERE play_id = 12 ORDER BY number DESC LIMIT 1;
+
+-- ---------- 30 Nov: history and stats ----------
+-- SELECT machines.play_date, machines.slot,
+--        machines.family_id, machines.a, machines.b, machines.c,
+--        machines.extra_family_id, machines.extra_a, machines.extra_b, machines.extra_c,
+--        families.name AS family_name, extras.name AS extra_name,
+--        plays.status, plays.goes, plays.hints, plays.accuracy, plays.score
+-- FROM plays
+-- INNER JOIN machines ON machines.id = plays.machine_id
+-- INNER JOIN families ON families.id = machines.family_id
+-- LEFT JOIN families AS extras ON extras.id = machines.extra_family_id
+-- WHERE plays.user_id = 1 AND plays.status != 'playing'
+--   AND machines.slot = 2
+--   AND (machines.family_id = 5 OR machines.extra_family_id = 5)
+--   AND plays.status = 'solved'
+-- ORDER BY plays.score DESC, machines.play_date DESC
+-- LIMIT 200;
+-- SELECT COUNT(*) AS played,
+--        COALESCE(SUM(plays.status = 'solved'), 0) AS found,
+--        COALESCE(SUM(plays.score), 0) AS points,
+--        ROUND(AVG(plays.score)) AS average_score,
+--        MAX(plays.score) AS best_score,
+--        ROUND(AVG(plays.goes), 1) AS average_goes,
+--        COALESCE(SUM(plays.hints), 0) AS hints,
+--        COUNT(DISTINCT machines.play_date) AS days
+-- FROM plays
+-- INNER JOIN machines ON machines.id = plays.machine_id
+-- WHERE plays.user_id = 1 AND plays.status != 'playing';
+-- SELECT machines.play_date AS date, SUM(plays.score) AS points
+-- FROM plays
+-- INNER JOIN machines ON machines.id = plays.machine_id
+-- WHERE plays.user_id = 1 AND plays.status != 'playing'
+-- GROUP BY machines.play_date
+-- ORDER BY points DESC, machines.play_date DESC
+-- LIMIT 1;
+-- SELECT machines.slot,
+--        COUNT(*) AS played,
+--        SUM(plays.status = 'solved') AS found,
+--        ROUND(AVG(plays.score)) AS average_score,
+--        ROUND(AVG(plays.goes), 1) AS average_goes
+-- FROM plays
+-- INNER JOIN machines ON machines.id = plays.machine_id
+-- WHERE plays.user_id = 1 AND plays.status != 'playing'
+-- GROUP BY machines.slot
+-- ORDER BY machines.slot;
+-- SELECT families.name,
+--        COUNT(plays.id) AS played,
+--        SUM(plays.status = 'solved') AS found,
+--        ROUND(AVG(plays.score)) AS average_score,
+--        MAX(plays.score) AS best_score
+-- FROM families
+-- INNER JOIN machines ON machines.family_id = families.id
+-- INNER JOIN plays ON plays.machine_id = machines.id
+-- WHERE plays.user_id = 1 AND plays.status != 'playing'
+-- GROUP BY families.id
+-- HAVING COUNT(plays.id) > 0
+-- ORDER BY average_score DESC;
+-- SELECT DISTINCT machines.play_date AS date
+-- FROM plays
+-- INNER JOIN machines ON machines.id = plays.machine_id
+-- WHERE plays.user_id = 1 AND plays.status != 'playing'
+--   AND date(plays.finished_at, 'localtime') <= date(machines.play_date, '+1 day')
+-- ORDER BY machines.play_date DESC;
+
+-- ---------- 9 Dec: endless mode and past days ----------
+-- SELECT id, name, description FROM families;
+-- SELECT machines.play_date AS date, COUNT(*) AS finished, SUM(plays.score) AS points
+-- FROM plays
+-- INNER JOIN machines ON machines.id = plays.machine_id
+-- WHERE plays.user_id = 1 AND plays.status != 'playing' AND machines.play_date >= '2026-11-12'
+-- GROUP BY machines.play_date;

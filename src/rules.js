@@ -4,7 +4,7 @@ const LIMIT = 10;
 const STEPS_PER_UNIT = 10;
 const COLUMNS = 2 * LIMIT * STEPS_PER_UNIT + 1;
 
-const MAX_GOES = 5;
+const MAX_ATTEMPTS = 5;
 const SOLVED_AT = 85;
 const BANDS = [0.6, 1.25, 1.9, 2.6];
 const SHORTEST_STROKE = 1.5;
@@ -43,8 +43,8 @@ function inputFor(column) {
   return column / STEPS_PER_UNIT - LIMIT;
 }
 
-function partValue(familyId, a, b, c, x) {
-  switch (familyId) {
+function partValue(typeId, a, b, c, x) {
+  switch (typeId) {
     case LINE:
       return (a / 2) * x + b;
     case PARABOLA:
@@ -76,11 +76,11 @@ function partValue(familyId, a, b, c, x) {
   }
 }
 
-function evaluate(machine, x) {
-  const main = partValue(machine.family_id, machine.a, machine.b, machine.c, x);
-  if (main === null || !machine.extra_family_id) return main;
+function evaluate(curve, x) {
+  const main = partValue(curve.type_id, curve.a, curve.b, curve.c, x);
+  if (main === null || !curve.extra_type_id) return main;
 
-  const extra = partValue(machine.extra_family_id, machine.extra_a, machine.extra_b, machine.extra_c, x);
+  const extra = partValue(curve.extra_type_id, curve.extra_a, curve.extra_b, curve.extra_c, x);
   return extra === null ? null : main + extra;
 }
 
@@ -95,24 +95,24 @@ function visibleBranch(whole) {
   });
 }
 
-function visibleCurve(machine) {
-  return visibleBranch(wholeCurve(machine));
+function visibleCurve(curve) {
+  return visibleBranch(wholeCurve(curve));
 }
 
-function visibleBranches(machine) {
-  return wholeBranches(machine).map(visibleBranch);
+function visibleBranches(curve) {
+  return wholeBranches(curve).map(visibleBranch);
 }
 
-function stopsShort(machine) {
-  const whole = wholeCurve(machine);
+function stopsShort(curve) {
+  const whole = wholeCurve(curve);
   const onGraph = (output) => output !== null && output !== undefined && Math.abs(output) <= LIMIT;
   return whole.some((output, column) => output === null
     && (onGraph(whole[column - 1]) || onGraph(whole[column + 1])));
 }
 
-function exits(machine) {
+function exits(curve) {
   const found = [];
-  for (const whole of wholeBranches(machine)) {
+  for (const whole of wholeBranches(curve)) {
     let before = null;
     for (let column = 0; column < COLUMNS; column += 1) {
       const output = whole[column];
@@ -136,16 +136,16 @@ function exits(machine) {
   return found;
 }
 
-function wholeCurve(machine) {
-  const curve = [];
+function wholeCurve(curve) {
+  const outputs = [];
   for (let column = 0; column < COLUMNS; column += 1) {
-    curve.push(evaluate(machine, inputFor(column)));
+    outputs.push(evaluate(curve, inputFor(column)));
   }
-  return curve;
+  return outputs;
 }
 
-function wholeBranches(machine) {
-  return [wholeCurve(machine)];
+function wholeBranches(curve) {
+  return [wholeCurve(curve)];
 }
 
 function closestOnPiece(x, y, x1, y1, x2, y2) {
@@ -230,10 +230,10 @@ function levelFor(distance) {
   return level === -1 ? BANDS.length : level;
 }
 
-function judge(strokes, machine) {
-  const whole = wholeBranches(machine);
+function judge(strokes, curve) {
+  const whole = wholeBranches(curve);
   const visible = whole.map(visibleBranch);
-  const walls = asymptotes(machine).filter((line) => line.kind === 'vertical').map((line) => line.input);
+  const walls = asymptotes(curve).filter((line) => line.kind === 'vertical').map((line) => line.input);
 
   let inkLength = 0;
   let inkOnCurve = 0;
@@ -305,7 +305,7 @@ function judge(strokes, machine) {
   const accuracy = Math.round(((precision + coverage) / 2) * 100);
 
   const closeEnough = accuracy < SOLVED_AT && accuracy >= SHAPE_FLOOR && rightShape(strokes, whole, visible, walls);
-  return { levels, nudges, missed, missedRows, accuracy, closeEnough, solved: accuracy >= SOLVED_AT };
+  return { levels, nudges, missed, missedRows, accuracy, closeEnough, found: accuracy >= SOLVED_AT };
 }
 
 function accuracyOf(strokes, whole, visible, walls) {
@@ -414,9 +414,9 @@ function thinned(strokes) {
 
 const MAX_HINTS = 3;
 
-function hintDots(machine) {
+function hintDots(curve) {
   const visible = [];
-  visibleBranches(machine).forEach((branch, index) => {
+  visibleBranches(curve).forEach((branch, index) => {
     const points = [];
     branch.forEach((output, column) => {
       if (output !== null) points.push([Math.round(inputFor(column) * 10) / 10, output]);
@@ -431,9 +431,9 @@ function hintDots(machine) {
   return [dots[1], dots[0], dots[2]];
 }
 
-function inkFor(machine) {
+function inkFor(curve) {
   let length = 0;
-  for (const visible of visibleBranches(machine)) {
+  for (const visible of visibleBranches(curve)) {
     for (let column = 1; column < COLUMNS; column += 1) {
       const here = visible[column];
       const before = visible[column - 1];
@@ -455,16 +455,16 @@ function inkUsed(strokes) {
   return length;
 }
 
-function pieces(machine) {
-  return 1 + asymptotes(machine).filter((line) => line.kind === 'vertical').length;
+function pieces(curve) {
+  return 1 + asymptotes(curve).filter((line) => line.kind === 'vertical').length;
 }
 
 const TOP_SCORE = 1000;
-const GO_PENALTY = 100;
+const ATTEMPT_PENALTY = 100;
 const HINT_PENALTY = 150;
 
-function scoreFor(accuracy, goes, hints) {
-  const score = accuracy * (TOP_SCORE / 100) - GO_PENALTY * (goes - 1) - HINT_PENALTY * hints;
+function scoreFor(accuracy, attempts, hints) {
+  const score = accuracy * (TOP_SCORE / 100) - ATTEMPT_PENALTY * (attempts - 1) - HINT_PENALTY * hints;
   return Math.max(0, Math.round(score));
 }
 
@@ -496,8 +496,8 @@ function bracket(amount) {
   return amount === 0 ? 'x' : `(${shifted(amount)})`;
 }
 
-function expression(familyId, a, b, c) {
-  switch (familyId) {
+function expression(typeId, a, b, c) {
+  switch (typeId) {
     case LINE:
       return `${multiplier(a, 2)}x${plus(b)}`;
     case PARABOLA:
@@ -537,35 +537,35 @@ function expression(familyId, a, b, c) {
   }
 }
 
-function describe(machine) {
-  const main = expression(machine.family_id, machine.a, machine.b, machine.c);
-  if (!machine.extra_family_id) return `y = ${main}`;
+function describe(curve) {
+  const main = expression(curve.type_id, curve.a, curve.b, curve.c);
+  if (!curve.extra_type_id) return `y = ${main}`;
 
-  const extra = expression(machine.extra_family_id, machine.extra_a, machine.extra_b, machine.extra_c);
+  const extra = expression(curve.extra_type_id, curve.extra_a, curve.extra_b, curve.extra_c);
   return extra.startsWith('-') ? `y = ${main} - ${extra.slice(1)}` : `y = ${main} + ${extra}`;
 }
 
-function asymptotes(machine) {
-  const { a, b, c } = machine;
+function asymptotes(curve) {
+  const { a, b, c } = curve;
   const lines = [];
-  const hugsVertical = [HYPERBOLA, SLANTED, INVERSE_SQUARE].includes(machine.family_id);
+  const hugsVertical = [HYPERBOLA, SLANTED, INVERSE_SQUARE].includes(curve.type_id);
   if (hugsVertical) lines.push({ kind: 'vertical', input: b });
-  if (machine.family_id === TANGENT) {
+  if (curve.type_id === TANGENT) {
     for (let input = b / 2 - Math.ceil(LIMIT / b) * b; input < LIMIT; input += b) {
       if (input > -LIMIT) lines.push({ kind: 'vertical', input });
     }
   }
 
   let tilt = 0;
-  if (machine.extra_family_id === LINE) tilt = machine.extra_a / 2;
-  else if (machine.extra_family_id) return lines;
+  if (curve.extra_type_id === LINE) tilt = curve.extra_a / 2;
+  else if (curve.extra_type_id) return lines;
 
-  if ([HYPERBOLA, EXPONENTIAL, INVERSE_SQUARE, S_CURVE].includes(machine.family_id)) {
+  if ([HYPERBOLA, EXPONENTIAL, INVERSE_SQUARE, S_CURVE].includes(curve.type_id)) {
     lines.push({ kind: 'sloped', slope: tilt, start: c });
   }
-  if (machine.family_id === S_CURVE) lines.push({ kind: 'sloped', slope: tilt, start: a + c });
-  if (machine.family_id === BELL) lines.push({ kind: 'sloped', slope: tilt, start: 0 });
-  if (machine.family_id === SLANTED) {
+  if (curve.type_id === S_CURVE) lines.push({ kind: 'sloped', slope: tilt, start: a + c });
+  if (curve.type_id === BELL) lines.push({ kind: 'sloped', slope: tilt, start: 0 });
+  if (curve.type_id === SLANTED) {
     lines.push({ kind: 'sloped', slope: c / 2 + tilt, start: 0 });
   }
   return lines;
@@ -596,7 +596,7 @@ function todayDate() {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
-function randomMachine(next, familyId) {
+function randomCurve(next, typeId) {
   const between = (low, high) => low + next(high - low + 1);
   const nonZero = (low, high) => {
     let value = 0;
@@ -605,7 +605,7 @@ function randomMachine(next, familyId) {
   };
   const pick = (choices) => choices[next(choices.length)];
 
-  switch (familyId) {
+  switch (typeId) {
     case LINE:
       return { a: nonZero(-6, 6), b: between(-6, 6), c: 0 };
     case PARABOLA:
@@ -644,11 +644,11 @@ const RECIPES_FOR_SLOT = {
     [EXPONENTIAL, LINE], [S_CURVE, LINE]]
 };
 
-function randomExtra(next, familyId) {
+function randomExtra(next, typeId) {
   const between = (low, high) => low + next(high - low + 1);
   const pick = (choices) => choices[next(choices.length)];
 
-  switch (familyId) {
+  switch (typeId) {
     case LINE:
       return { extra_a: pick([-3, -2, -1, 1, 2, 3]), extra_b: 0, extra_c: 0 };
     case PARABOLA:
@@ -658,66 +658,66 @@ function randomExtra(next, familyId) {
   }
 }
 
-function makeMachine(date, slot) {
-  return machineFromSeed(dayNumber(date) * 7919 + slot * 104729, slot);
+function makeCurve(date, slot) {
+  return curveFromSeed(dayNumber(date) * 7919 + slot * 104729, slot);
 }
 
-function machineFromSeed(seed, slot) {
+function curveFromSeed(seed, slot) {
   const next = numberMaker(seed);
   const recipes = RECIPES_FOR_SLOT[slot];
-  const [familyId, extraFamilyId] = recipes[next(recipes.length)];
+  const [typeId, extraTypeId] = recipes[next(recipes.length)];
 
-  let machine;
+  let curve;
   let onScreen = 0;
   while (onScreen < COLUMNS * SHARE_ON_SCREEN) {
-    machine = {
-      family_id: familyId,
-      ...randomMachine(next, familyId),
-      extra_family_id: null,
+    curve = {
+      type_id: typeId,
+      ...randomCurve(next, typeId),
+      extra_type_id: null,
       extra_a: null,
       extra_b: null,
       extra_c: null
     };
-    if (extraFamilyId) {
-      machine = { ...machine, extra_family_id: extraFamilyId, ...randomExtra(next, extraFamilyId) };
+    if (extraTypeId) {
+      curve = { ...curve, extra_type_id: extraTypeId, ...randomExtra(next, extraTypeId) };
     }
-    onScreen = visibleCurve(machine).filter((output) => output !== null).length;
-    if (stopsShort(machine)) onScreen = 0;
+    onScreen = visibleCurve(curve).filter((output) => output !== null).length;
+    if (stopsShort(curve)) onScreen = 0;
   }
-  return machine;
+  return curve;
 }
 
-const MACHINE_SELECT = `
-  SELECT machines.*, families.name AS family_name, families.description AS family_description,
-    families.difficulty, extras.name AS extra_name
-  FROM machines
-  INNER JOIN families ON families.id = machines.family_id
-  LEFT JOIN families AS extras ON extras.id = machines.extra_family_id
+const CURVE_SELECT = `
+  SELECT curves.*, curve_types.name AS type_name, curve_types.description AS type_description,
+    curve_types.difficulty, extras.name AS extra_name
+  FROM curves
+  INNER JOIN curve_types ON curve_types.id = curves.type_id
+  LEFT JOIN curve_types AS extras ON extras.id = curves.extra_type_id
 `;
 
-function kindName(machine) {
-  return machine.extra_name
-    ? `${machine.family_name} + ${machine.extra_name.toLowerCase()}`
-    : machine.family_name;
+function kindName(curve) {
+  return curve.extra_name
+    ? `${curve.type_name} + ${curve.extra_name.toLowerCase()}`
+    : curve.type_name;
 }
 
-function shapeOf(machine) {
-  const added = machine.extra_name ? ` It has a ${machine.extra_name.toLowerCase()} added on to it.` : '';
-  return `${kindName(machine)}. ${machine.family_description}${added}`;
+function shapeOf(curve) {
+  const added = curve.extra_name ? ` It has a ${curve.extra_name.toLowerCase()} added on to it.` : '';
+  return `${kindName(curve)}. ${curve.type_description}${added}`;
 }
 
-async function machinesFor(date) {
+async function curvesFor(date) {
   for (const slot of [1, 2, 3]) {
-    const made = makeMachine(date, slot);
+    const made = makeCurve(date, slot);
     await run(
-      `INSERT OR IGNORE INTO machines
-         (play_date, slot, family_id, a, b, c, extra_family_id, extra_a, extra_b, extra_c)
+      `INSERT OR IGNORE INTO curves
+         (play_date, slot, type_id, a, b, c, extra_type_id, extra_a, extra_b, extra_c)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [date, slot, made.family_id, made.a, made.b, made.c,
-        made.extra_family_id, made.extra_a, made.extra_b, made.extra_c]
+      [date, slot, made.type_id, made.a, made.b, made.c,
+        made.extra_type_id, made.extra_a, made.extra_b, made.extra_c]
     );
   }
-  return all(`${MACHINE_SELECT} WHERE machines.play_date = ? ORDER BY machines.slot`, [date]);
+  return all(`${CURVE_SELECT} WHERE curves.play_date = ? ORDER BY curves.slot`, [date]);
 }
 
 function pastDates() {
@@ -730,13 +730,13 @@ function pastDates() {
 }
 
 async function fillHistory() {
-  for (const date of [todayDate(), ...pastDates()]) await machinesFor(date);
+  for (const date of [todayDate(), ...pastDates()]) await curvesFor(date);
 }
 
 module.exports = {
-  COLUMNS, CROSSED, GO_PENALTY, HINT_PENALTY, MACHINE_SELECT, LIMIT, MAX_GOES, MAX_HINTS, MOST_POINTS, TOP_SCORE, SHORTEST_STROKE, STEPS_PER_UNIT,
+  COLUMNS, CROSSED, ATTEMPT_PENALTY, HINT_PENALTY, CURVE_SELECT, LIMIT, MAX_ATTEMPTS, MAX_HINTS, MOST_POINTS, TOP_SCORE, SHORTEST_STROKE, STEPS_PER_UNIT,
   LINE, PARABOLA, V_SHAPE, CUBIC, WAVE, CUBE_ROOT, EXPONENTIAL, HYPERBOLA, SLANTED,
   BELL, S_CURVE, QUARTIC, INVERSE_SQUARE, TANGENT,
-  asymptotes, describe, numberMaker, evaluate, exits, fillHistory, inputFor, judge, machineFromSeed, machinesFor, makeMachine,
+  asymptotes, describe, numberMaker, evaluate, exits, fillHistory, inputFor, judge, curveFromSeed, curvesFor, makeCurve,
   hintDots, inkFor, inkUsed, kindName, pastDates, pieces, scoreFor, shapeOf, thinned, todayDate, stopsShort, validDrawing, visibleBranches, visibleCurve, wholeCurve
 };

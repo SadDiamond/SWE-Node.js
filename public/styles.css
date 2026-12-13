@@ -28,21 +28,17 @@
 :root {
   --page: #f5f8f4;
   --card: #ffffff;
-  --ink: #1f2328;
-  --muted: #5a626c;
+  --ink: #26282b;
+  --muted: #5d6268;
   --grid: #d3e8da;
   --grid-major: #a9cfb6;
-  --fresh: #1b4fc4;
-  --button: #1b4fc4;
-  --pen: #1b4fc4;
-  --tape: rgba(214, 196, 140, 0.55);
-  --rule: #dce5f0;
-  --margin-line: #eeb1ab;
-  --highlight: #fff0a0;
-  --note-1: #fff2ad;
-  --note-2: #daf1d2;
-  --note-3: #d9e7fa;
-  --note-4: #fbdfe1;
+  --fresh: #1d3c9e;
+  --button: #1d3c9e;
+  --pen: #1d3c9e;
+  --tape: rgba(222, 205, 160, 0.7);
+  --rule: #bcd4ec;
+  --margin-line: #e2574c;
+  --highlight: #fff36b;
   --wrong: #c22f27;
   --level-0: #1c8139;
   --level-1: #6f930c;
@@ -61,56 +57,48 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --page: #16181b;
-    --card: #1f2226;
-    --ink: #e9e6df;
-    --muted: #a3aab3;
-    --grid: #2b2f35;
-    --grid-major: #474e57;
-    --fresh: #5585ec;
+    --page: #1b2620;
+    --card: #22302a;
+    --ink: #eef0e8;
+    --muted: #a9b5ad;
+    --grid: #2c3c34;
+    --grid-major: #45594e;
+    --fresh: #8db8ff;
     --button: #3d6fd9;
-    --pen: #7eaaff;
-    --tape: rgba(214, 196, 140, 0.22);
-    --rule: #2a313b;
-    --margin-line: #6e3b3b;
-    --highlight: #4d4421;
-    --note-1: #3b3620;
-    --note-2: #233628;
-    --note-3: #222f45;
-    --note-4: #3a2629;
-    --wrong: #f2665c;
+    --pen: #9cc4ff;
+    --tape: rgba(230, 220, 190, 0.18);
+    --rule: #33463c;
+    --margin-line: #a05248;
+    --highlight: #5a5520;
+    --wrong: #ff7a6e;
     --level-0: #3fba60;
     --level-1: #a4cb3a;
     --level-2: #e8b726;
     --level-3: #f08b3d;
-    --level-4: #f2665c;
+    --level-4: #ff7a6e;
   }
 }
 
 :root[data-theme="dark"] {
-  --page: #16181b;
-  --card: #1f2226;
-  --ink: #e9e6df;
-  --muted: #a3aab3;
-  --grid: #2b2f35;
-  --grid-major: #474e57;
-  --fresh: #5585ec;
+  --page: #1b2620;
+  --card: #22302a;
+  --ink: #eef0e8;
+  --muted: #a9b5ad;
+  --grid: #2c3c34;
+  --grid-major: #45594e;
+  --fresh: #8db8ff;
   --button: #3d6fd9;
-  --pen: #7eaaff;
-  --tape: rgba(214, 196, 140, 0.22);
-  --rule: #2a313b;
-  --margin-line: #6e3b3b;
-  --highlight: #4d4421;
-  --note-1: #3b3620;
-  --note-2: #233628;
-  --note-3: #222f45;
-  --note-4: #3a2629;
-  --wrong: #f2665c;
+  --pen: #9cc4ff;
+  --tape: rgba(230, 220, 190, 0.18);
+  --rule: #33463c;
+  --margin-line: #a05248;
+  --highlight: #5a5520;
+  --wrong: #ff7a6e;
   --level-0: #3fba60;
   --level-1: #a4cb3a;
   --level-2: #e8b726;
   --level-3: #f08b3d;
-  --level-4: #f2665c;
+  --level-4: #ff7a6e;
 
   color-scheme: dark;
 }
@@ -394,6 +382,18 @@ button {
   outline-offset: 2px;
 }
 
+button:active:not(:disabled),
+a.button:active,
+.levels a:active {
+  transform: translate(1px, 1px);
+}
+
+button:disabled {
+  border-style: dashed;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
 button:hover:not(:disabled),
 .switch label:hover:not(:has(input:checked)) {
   background: var(--grid);
@@ -408,7 +408,7 @@ button.primary {
 }
 
 button.primary:hover:not(:disabled) {
-  background: #163f9c;
+  background: #142b73;
 }
 
 :focus-visible {
@@ -610,23 +610,23 @@ button.primary:hover:not(:disabled) {
   margin-left: auto;
 }
 
-.goes {
+.attempts {
   display: flex;
   gap: 0.375rem;
 }
 
-.go {
+.attempt {
   width: 1.125rem;
   height: 1.125rem;
   border: 2px solid var(--ink);
   border-radius: 50%;
 }
 
-.go.used {
+.attempt.used {
   background: var(--ink);
 }
 
-.goes-text {
+.attempts-text {
   margin: 0;
   font: 400 1.1875rem var(--hand);
 }
@@ -637,7 +637,8 @@ button.primary:hover:not(:disabled) {
   font-weight: 600;
 }
 
-.intro + .status:empty {
+.intro + .status:empty,
+h1 + .status:empty {
   min-height: 0;
   margin: 0;
 }
@@ -988,7 +989,7 @@ a.button {
 }
 
 a.button:hover {
-  background: #163f9c;
+  background: #142b73;
 }
 
 .save-prompt {
@@ -1082,30 +1083,14 @@ tbody th {
 }
 
 .figures div {
-  padding: 0.75rem 1rem 1rem;
-  border-radius: 2px 2px 14px 2px;
-  background: var(--note-1);
-  box-shadow: 0 3px 6px rgb(0 0 0 / 0.12);
-  transform: rotate(-1.2deg);
-}
-
-.figures div:nth-child(4n + 2) {
-  background: var(--note-2);
-  transform: rotate(0.9deg);
-}
-
-.figures div:nth-child(4n + 3) {
-  background: var(--note-3);
-  transform: rotate(-0.4deg);
-}
-
-.figures div:nth-child(4n + 4) {
-  background: var(--note-4);
-  transform: rotate(1.3deg);
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--ink);
+  border-radius: var(--wobble);
+  background: var(--card);
 }
 
 .figures dt {
-  color: var(--muted);
+  color: var(--ink);
   font-size: 0.9375rem;
 }
 

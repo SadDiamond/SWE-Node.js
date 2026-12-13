@@ -7,28 +7,28 @@ const {
   BELL, S_CURVE, QUARTIC, INVERSE_SQUARE, TANGENT
 } = rules;
 
-assert.strictEqual(rules.evaluate({ family_id: LINE, a: 3, b: -2, c: 0 }, 4), 4);
-assert.strictEqual(rules.evaluate({ family_id: PARABOLA, a: 4, b: 1, c: -3 }, 3), 1);
-assert.strictEqual(rules.evaluate({ family_id: V_SHAPE, a: 2, b: 0, c: 0 }, -5), 5);
-assert.strictEqual(rules.evaluate({ family_id: CUBIC, a: 2, b: 1, c: 4 }, 3), -3);
-assert.strictEqual(rules.evaluate({ family_id: CUBIC, a: 2, b: 1, c: 4 }, 5), 0, 'a cubic crosses zero at b + c');
-assert.strictEqual(rules.evaluate({ family_id: WAVE, a: 3, b: 4, c: 1 }, 2), 4);
-assert.strictEqual(rules.evaluate({ family_id: CUBE_ROOT, a: 2, b: -4, c: 0 }, 4), 4);
-assert.strictEqual(rules.evaluate({ family_id: CUBE_ROOT, a: 2, b: -4, c: 0 }, -12), -4, 'a cube root exists on both sides');
-assert.strictEqual(rules.evaluate({ family_id: EXPONENTIAL, a: 1, b: 2, c: -1 }, 4), 3);
-assert.strictEqual(rules.evaluate({ family_id: HYPERBOLA, a: 6, b: 2, c: 1 }, 5), 3);
-assert.strictEqual(rules.evaluate({ family_id: HYPERBOLA, a: 6, b: 2, c: 1 }, 2), null, 'nothing exists on the asymptote');
-assert.strictEqual(rules.evaluate({ family_id: SLANTED, a: 4, b: 0, c: 2 }, 2), 4);
-assert.strictEqual(rules.evaluate({ family_id: BELL, a: 6, b: 1, c: 4 }, 1), 6, 'a bell curve peaks at b');
-assert.strictEqual(rules.evaluate({ family_id: BELL, a: 6, b: 1, c: 4 }, 3), 3, 'and halves two steps away when c is 4');
-assert.strictEqual(rules.evaluate({ family_id: S_CURVE, a: 8, b: 0, c: -4 }, 0), 0, 'an S-curve is halfway up at b');
-assert.strictEqual(rules.evaluate({ family_id: QUARTIC, a: 2, b: 0, c: 3 }, 3), 0, 'a quartic touches zero at b plus or minus c');
-assert.strictEqual(rules.evaluate({ family_id: INVERSE_SQUARE, a: -4, b: 2, c: 3 }, 4), 2);
-assert.strictEqual(rules.evaluate({ family_id: INVERSE_SQUARE, a: -4, b: 2, c: 3 }, 2), null);
-assert.strictEqual(rules.evaluate({ family_id: TANGENT, a: 1, b: 8, c: 0 }, 4), null, 'a tangent has an asymptote at half its period');
-assert.strictEqual(rules.pieces({ family_id: TANGENT, a: 1, b: 8, c: 0 }), 3, 'and is in three pieces');
+assert.strictEqual(rules.evaluate({ type_id: LINE, a: 3, b: -2, c: 0 }, 4), 4);
+assert.strictEqual(rules.evaluate({ type_id: PARABOLA, a: 4, b: 1, c: -3 }, 3), 1);
+assert.strictEqual(rules.evaluate({ type_id: V_SHAPE, a: 2, b: 0, c: 0 }, -5), 5);
+assert.strictEqual(rules.evaluate({ type_id: CUBIC, a: 2, b: 1, c: 4 }, 3), -3);
+assert.strictEqual(rules.evaluate({ type_id: CUBIC, a: 2, b: 1, c: 4 }, 5), 0, 'a cubic crosses zero at b + c');
+assert.strictEqual(rules.evaluate({ type_id: WAVE, a: 3, b: 4, c: 1 }, 2), 4);
+assert.strictEqual(rules.evaluate({ type_id: CUBE_ROOT, a: 2, b: -4, c: 0 }, 4), 4);
+assert.strictEqual(rules.evaluate({ type_id: CUBE_ROOT, a: 2, b: -4, c: 0 }, -12), -4, 'a cube root exists on both sides');
+assert.strictEqual(rules.evaluate({ type_id: EXPONENTIAL, a: 1, b: 2, c: -1 }, 4), 3);
+assert.strictEqual(rules.evaluate({ type_id: HYPERBOLA, a: 6, b: 2, c: 1 }, 5), 3);
+assert.strictEqual(rules.evaluate({ type_id: HYPERBOLA, a: 6, b: 2, c: 1 }, 2), null, 'nothing exists on the asymptote');
+assert.strictEqual(rules.evaluate({ type_id: SLANTED, a: 4, b: 0, c: 2 }, 2), 4);
+assert.strictEqual(rules.evaluate({ type_id: BELL, a: 6, b: 1, c: 4 }, 1), 6, 'a bell curve peaks at b');
+assert.strictEqual(rules.evaluate({ type_id: BELL, a: 6, b: 1, c: 4 }, 3), 3, 'and halves two steps away when c is 4');
+assert.strictEqual(rules.evaluate({ type_id: S_CURVE, a: 8, b: 0, c: -4 }, 0), 0, 'an S-curve is halfway up at b');
+assert.strictEqual(rules.evaluate({ type_id: QUARTIC, a: 2, b: 0, c: 3 }, 3), 0, 'a quartic touches zero at b plus or minus c');
+assert.strictEqual(rules.evaluate({ type_id: INVERSE_SQUARE, a: -4, b: 2, c: 3 }, 4), 2);
+assert.strictEqual(rules.evaluate({ type_id: INVERSE_SQUARE, a: -4, b: 2, c: 3 }, 2), null);
+assert.strictEqual(rules.evaluate({ type_id: TANGENT, a: 1, b: 8, c: 0 }, 4), null, 'a tangent has an asymptote at half its period');
+assert.strictEqual(rules.pieces({ type_id: TANGENT, a: 1, b: 8, c: 0 }), 3, 'and is in three pieces');
 
-const formula = (familyId, a, b, c) => rules.describe({ family_id: familyId, a, b, c });
+const formula = (typeId, a, b, c) => rules.describe({ type_id: typeId, a, b, c });
 assert.strictEqual(formula(LINE, 3, -2, 0), 'y = \\frac{3}{2}x - 2');
 assert.strictEqual(formula(LINE, -2, 0, 0), 'y = -x');
 assert.strictEqual(formula(LINE, 4, 1, 0), 'y = 2x + 1');
@@ -51,14 +51,14 @@ assert.strictEqual(formula(QUARTIC, 2, 0, 3), 'y = \\frac{1}{32}\\left(x^2 - 9\\
 assert.strictEqual(formula(INVERSE_SQUARE, -4, 2, 3), 'y = -\\frac{4}{(x - 2)^2} + 3');
 assert.strictEqual(formula(TANGENT, -2, 8, 1), 'y = -2\\tan\\left(\\frac{\\pi x}{8}\\right) + 1');
 
-const steep = { family_id: LINE, a: 6, b: 0, c: 0 };
+const steep = { type_id: LINE, a: 6, b: 0, c: 0 };
 const curve = rules.visibleCurve(steep);
 assert.strictEqual(curve.length, COLUMNS);
 assert.strictEqual(curve[100], 0, 'the middle column is input 0');
 assert.strictEqual(curve[0], null, 'y = 3x is off the bottom at the left edge');
 
 assert.deepStrictEqual(rules.exits(steep).map((exit) => exit.side), ['bottom', 'top']);
-const hyperbola = { family_id: HYPERBOLA, a: 3, b: 0, c: 0 };
+const hyperbola = { type_id: HYPERBOLA, a: 3, b: 0, c: 0 };
 assert.deepStrictEqual(rules.exits(hyperbola).map((exit) => exit.side), ['bottom', 'top', 'left', 'right']);
 assert.deepStrictEqual(rules.exits(hyperbola).find((exit) => exit.side === 'left'), { output: -0.3, side: 'left' },
   'side arrows sit at the height where the curve meets the edge');
@@ -75,13 +75,13 @@ function traced(values, across = 0, up = 0) {
 
 const perfect = rules.judge(traced(curve), steep);
 assert.strictEqual(perfect.accuracy, 100);
-assert.strictEqual(perfect.solved, true);
+assert.strictEqual(perfect.found, true);
 
 const sideways = rules.judge(traced(curve, 0.4), steep);
 assert.ok(sideways.accuracy >= 85, `a steep line drawn just to one side scores ${sideways.accuracy}`);
 assert.ok(!sideways.missed.includes(true), 'the curve is not missed when the drawing is right beside it');
 
-const gentle = { family_id: LINE, a: 1, b: 0, c: 0 };
+const gentle = { type_id: LINE, a: 1, b: 0, c: 0 };
 const raised = rules.judge(traced(rules.visibleCurve(gentle), 0, 1), gentle);
 assert.ok(raised.levels[0].includes(1) && !raised.levels[0].includes(0), 'one unit off is level 1, not spot on');
 assert.ok(raised.accuracy >= 70 && raised.accuracy <= 80, `one unit off scores about 75, got ${raised.accuracy}`);
@@ -105,31 +105,31 @@ assert.strictEqual(perfect.nudges.length, 0, 'a line on the curve gets no nudges
 assert.strictEqual(raised.nudges.length, 0, 'a line that is only a little off gets no nudges');
 
 for (const slot of [1, 2, 3]) {
-  const machine = rules.makeMachine('2026-11-13', slot);
-  const dots = rules.hintDots(machine);
+  const curve = rules.makeCurve('2026-11-13', slot);
+  const dots = rules.hintDots(curve);
   assert.strictEqual(dots.length, 3);
   assert.strictEqual(new Set(dots.map(([x]) => x)).size, 3, 'the three dots are in different places');
   dots.forEach(([x, y]) => {
-    assert.ok(Math.abs(rules.evaluate(machine, x) - y) < 0.01, 'each dot sits on the curve');
+    assert.ok(Math.abs(rules.evaluate(curve, x) - y) < 0.01, 'each dot sits on the curve');
   });
 }
 
 assert.strictEqual(rules.inkUsed([[[0, 0], [3, 4]], [[0, 0], [0, 2]]]), 7);
 assert.strictEqual(rules.inkFor(gentle), 34, 'a gentle line 22.4 long gets half as much again');
-assert.strictEqual(rules.inkFor({ family_id: PARABOLA, a: 4, b: 0, c: 9 }), 30, 'a short visible curve still gets the smallest amount');
+assert.strictEqual(rules.inkFor({ type_id: PARABOLA, a: 4, b: 0, c: 9 }), 30, 'a short visible curve still gets the smallest amount');
 for (const slot of [1, 2, 3]) {
-  const machine = rules.makeMachine('2026-11-13', slot);
-  const ownLength = rules.inkUsed(traced(rules.visibleCurve(machine)));
-  assert.ok(rules.inkFor(machine) >= ownLength, 'there is always enough ink to draw the curve itself');
-  assert.ok(rules.inkFor(machine) < 400, 'there is never enough to fill the graph');
+  const curve = rules.makeCurve('2026-11-13', slot);
+  const ownLength = rules.inkUsed(traced(rules.visibleCurve(curve)));
+  assert.ok(rules.inkFor(curve) >= ownLength, 'there is always enough ink to draw the curve itself');
+  assert.ok(rules.inkFor(curve) < 400, 'there is never enough to fill the graph');
 }
 
-const bowl = { family_id: PARABOLA, a: 2, b: 0, c: -5 };
+const bowl = { type_id: PARABOLA, a: 2, b: 0, c: -5 };
 const bowlCurve = rules.visibleCurve(bowl);
 const shifted = rules.judge(traced(bowlCurve, 1.5, 1), bowl);
 assert.ok(shifted.accuracy < 85, `a parabola drawn 1.5 across and 1 up misses the pass mark, got ${shifted.accuracy}`);
 assert.strictEqual(shifted.closeEnough, true, 'but it is the right shape, so it can be accepted');
-assert.strictEqual(shifted.solved, false, 'only on the last attempt, which the server decides');
+assert.strictEqual(shifted.found, false, 'only on the last attempt, which the server decides');
 assert.ok(rules.scoreFor(shifted.accuracy, 1, 0) < rules.scoreFor(100, 1, 0), 'and it scores less than a perfect one');
 
 const spotOn = rules.judge(traced(bowlCurve), bowl);
@@ -142,7 +142,7 @@ assert.strictEqual(farOff.closeEnough, false, 'the right shape five units to one
 assert.strictEqual(rules.judge(flatLine(-5), bowl).closeEnough, false, 'a flat line is not a parabola');
 assert.strictEqual(rules.judge(flatLine(9), gentle).closeEnough, false);
 
-const corner = { family_id: V_SHAPE, a: -3, b: 1, c: -1 };
+const corner = { type_id: V_SHAPE, a: -3, b: 1, c: -1 };
 const arch = [[]];
 for (let x = -10; x <= 10; x += 0.1) {
   const y = -1 - (x - 1) ** 2 / 4;
@@ -175,9 +175,9 @@ assert.strictEqual(rules.validDrawing('nope'), false);
 
 assert.strictEqual(rules.pieces(steep), 1);
 assert.strictEqual(rules.pieces(hyperbola), 2, 'a hyperbola is in two pieces');
-assert.strictEqual(rules.pieces({ family_id: EXPONENTIAL, a: 1, b: 1, c: 0 }), 1, 'a flat asymptote does not split a curve');
+assert.strictEqual(rules.pieces({ type_id: EXPONENTIAL, a: 1, b: 1, c: 0 }), 1, 'a flat asymptote does not split a curve');
 
-const swapped = { family_id: HYPERBOLA, a: -5, b: 0, c: -2 };
+const swapped = { type_id: HYPERBOLA, a: -5, b: 0, c: -2 };
 const wrongSide = rules.judge([[[0.3, 9], [0.3, 3]], [[-0.3, -3], [-0.3, -9]]], swapped);
 assert.ok(wrongSide.levels.flat().every((level) => level === 4), 'branches drawn on the wrong side of the asymptote are way off');
 assert.strictEqual(wrongSide.closeEnough, false, 'the wrong-side drawing is not even close enough');
@@ -194,7 +194,7 @@ const [whole] = traced(rules.visibleCurve(swapped));
 const branches = [whole.filter(([x]) => x < 0), whole.filter(([x]) => x > 0)];
 assert.strictEqual(rules.judge(branches, swapped).accuracy, 100, 'tracing each branch is still perfect');
 
-const tightWave = { family_id: WAVE, a: 5, b: 4, c: 3 };
+const tightWave = { type_id: WAVE, a: 5, b: 4, c: 3 };
 const underPeak = [];
 for (let x = -9; x <= 9.001; x += 0.1) underPeak.push([x, 3]);
 const peakLevels = rules.judge([underPeak], tightWave).levels[0];
@@ -202,7 +202,7 @@ const belowPeak = peakLevels.filter((_level, index) => Math.abs(underPeak[index]
 assert.ok(belowPeak.length > 0 && belowPeak.every((level) => level === 4),
   'a flat line under the peak of a tight wave is red there, not green from the steep sides beside it');
 
-const fastWave = { family_id: WAVE, a: 5, b: 2, c: 0 };
+const fastWave = { type_id: WAVE, a: 5, b: 2, c: 0 };
 const acrossWave = [];
 for (let x = -9.5; x <= 9.5; x += 0.05) acrossWave.push([x, 0]);
 assert.ok(rules.judge([acrossWave], fastWave).accuracy <= 50,
@@ -221,26 +221,26 @@ assert.strictEqual(rules.scoreFor(92, 3, 2), 420, 'each hint costs 150');
 assert.strictEqual(rules.scoreFor(40, 5, 3), 0, 'a score never goes below zero');
 
 const tiltedRoot = {
-  family_id: CUBE_ROOT, a: 2, b: 0, c: 1, extra_family_id: LINE, extra_a: 2, extra_b: 0, extra_c: 0
+  type_id: CUBE_ROOT, a: 2, b: 0, c: 1, extra_type_id: LINE, extra_a: 2, extra_b: 0, extra_c: 0
 };
 assert.strictEqual(rules.evaluate(tiltedRoot, 8), 13, 'the two parts are added: (2 x 2 + 1) + 8');
 assert.strictEqual(rules.describe(tiltedRoot), 'y = 2\\sqrt[3]{x} + 1 + x');
 const tiltedV = {
-  family_id: V_SHAPE, a: 2, b: 1, c: -3, extra_family_id: LINE, extra_a: -1, extra_b: 0, extra_c: 0
+  type_id: V_SHAPE, a: 2, b: 1, c: -3, extra_type_id: LINE, extra_a: -1, extra_b: 0, extra_c: 0
 };
 assert.strictEqual(rules.describe(tiltedV), 'y = \\left|x - 1\\right| - 3 - \\frac{1}{2}x', 'a second part with a minus sign is taken away');
 const trident = {
-  family_id: HYPERBOLA, a: 3, b: 0, c: 0, extra_family_id: PARABOLA, extra_a: 1, extra_b: 0, extra_c: 0
+  type_id: HYPERBOLA, a: 3, b: 0, c: 0, extra_type_id: PARABOLA, extra_a: 1, extra_b: 0, extra_c: 0
 };
 assert.strictEqual(rules.evaluate(trident, 0), null, 'a mix does not exist where either part does not');
 assert.strictEqual(rules.pieces(trident), 2, 'a hyperbola mix is still in two pieces');
 assert.deepStrictEqual(rules.asymptotes(trident), [{ kind: 'vertical', input: 0 }], 'only the vertical asymptote is a straight line');
 const tiltedHyperbola = {
-  family_id: HYPERBOLA, a: 3, b: 1, c: 2, extra_family_id: LINE, extra_a: 2, extra_b: 0, extra_c: 0
+  type_id: HYPERBOLA, a: 3, b: 1, c: 2, extra_type_id: LINE, extra_a: 2, extra_b: 0, extra_c: 0
 };
 assert.deepStrictEqual(rules.asymptotes(tiltedHyperbola)[1], { kind: 'sloped', slope: 1, start: 2 }, 'a line added on tilts the asymptote');
-assert.strictEqual(rules.kindName({ family_name: 'Hyperbola', extra_name: 'Parabola' }), 'Hyperbola + parabola');
-assert.strictEqual(rules.kindName({ family_name: 'Wave', extra_name: null }), 'Wave');
+assert.strictEqual(rules.kindName({ type_name: 'Hyperbola', extra_name: 'Parabola' }), 'Hyperbola + parabola');
+assert.strictEqual(rules.kindName({ type_name: 'Wave', extra_name: null }), 'Wave');
 
 const exact = rules.numberMaker(1);
 const [first, second] = [exact(2147483648), exact(2147483648)];
@@ -251,36 +251,36 @@ let mixes = 0;
 for (let day = 0; day < 365; day += 1) {
   const date = new Date(Date.UTC(2026, 0, 1 + day)).toISOString().slice(0, 10);
   for (const slot of [1, 2, 3]) {
-    const machine = rules.makeMachine(date, slot);
-    const visible = rules.visibleCurve(machine).filter((output) => output !== null).length;
-    assert.ok(!rules.stopsShort(machine), 'no curve ends in mid-air beside its asymptote');
+    const curve = rules.makeCurve(date, slot);
+    const visible = rules.visibleCurve(curve).filter((output) => output !== null).length;
+    assert.ok(!rules.stopsShort(curve), 'no curve ends in mid-air beside its asymptote');
 
-    assert.deepStrictEqual(rules.makeMachine(date, slot), machine);
-    assert.ok(machine.a !== 0 && Math.abs(machine.a) <= 9 && Math.abs(machine.b) <= 9 && Math.abs(machine.c) <= 9);
+    assert.deepStrictEqual(rules.makeCurve(date, slot), curve);
+    assert.ok(curve.a !== 0 && Math.abs(curve.a) <= 9 && Math.abs(curve.b) <= 9 && Math.abs(curve.c) <= 9);
     assert.ok(visible >= COLUMNS * 0.5, `the curve is visible across at least half the graph on ${date}`);
-    assert.ok(!rules.describe(machine).includes('NaN') && !rules.describe(machine).includes('undefined'));
-    assert.ok(rules.inkFor(machine) >= 30 && rules.hintDots(machine).length === 3);
-    const gaps = rules.wholeCurve(machine).filter((output) => output === null).length;
-    const walls = rules.asymptotes(machine).filter((line) => line.kind === 'vertical').length;
+    assert.ok(!rules.describe(curve).includes('NaN') && !rules.describe(curve).includes('undefined'));
+    assert.ok(rules.inkFor(curve) >= 30 && rules.hintDots(curve).length === 3);
+    const gaps = rules.wholeCurve(curve).filter((output) => output === null).length;
+    const walls = rules.asymptotes(curve).filter((line) => line.kind === 'vertical').length;
     assert.ok(gaps <= walls, `the curve on ${date} must not start or stop partway across`);
-    assert.doesNotThrow(() => katex.renderToString(rules.describe(machine), { output: 'mathml' }));
-    seen.add(machine.family_id);
-    if (machine.extra_family_id) {
+    assert.doesNotThrow(() => katex.renderToString(rules.describe(curve), { output: 'mathml' }));
+    seen.add(curve.type_id);
+    if (curve.extra_type_id) {
       mixes += 1;
-      assert.notStrictEqual(machine.extra_family_id, WAVE, 'a wave is never the second part of a mix');
-      assert.ok(machine.extra_a !== 0 && Math.abs(machine.extra_a) <= 9, 'the second part has valid numbers');
+      assert.notStrictEqual(curve.extra_type_id, WAVE, 'a wave is never the second part of a mix');
+      assert.ok(curve.extra_a !== 0 && Math.abs(curve.extra_a) <= 9, 'the second part has valid numbers');
     }
   }
-  assert.strictEqual(rules.makeMachine(date, 1).extra_family_id, null, 'the easy curve is always a single kind');
+  assert.strictEqual(rules.makeCurve(date, 1).extra_type_id, null, 'the easy curve is always a single kind');
 }
-assert.strictEqual(seen.size, 14, 'every family turns up during the year');
+assert.strictEqual(seen.size, 14, 'every type of curve turns up during the year');
 assert.ok(mixes > 150 && mixes < 600, `a good share of medium and hard curves are mixes, got ${mixes}`);
 
 for (let seed = 1; seed < 3000; seed += 37) {
   for (const slot of [1, 2, 3]) {
-    const machine = rules.machineFromSeed(seed, slot);
-    assert.deepStrictEqual(rules.machineFromSeed(seed, slot), machine);
-    assert.ok(rules.visibleCurve(machine).filter((output) => output !== null).length >= COLUMNS * 0.5);
+    const curve = rules.curveFromSeed(seed, slot);
+    assert.deepStrictEqual(rules.curveFromSeed(seed, slot), curve);
+    assert.ok(rules.visibleCurve(curve).filter((output) => output !== null).length >= COLUMNS * 0.5);
   }
 }
 

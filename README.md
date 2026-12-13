@@ -1,6 +1,8 @@
 # Close Enough
 
-A daily puzzle about working out the rule hidden inside a machine.
+A daily puzzle: find the hidden curve by drawing it.
+
+Each day there are three hidden curves, from easy to hard. Arrows on the edges of the graph show where each curve leaves it. You draw your guess, it gets marked straight away, and you get five attempts to get within 85%. Hints show the type of curve and then spots on it. There's also an Endless mode for practice, plus Past days, History and Stats.
 
 ## Running the project
 

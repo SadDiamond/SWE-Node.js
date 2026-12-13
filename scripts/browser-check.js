@@ -72,7 +72,7 @@ async function main() {
     await check('an attempt is marked and the curve is shown after the last one', async () => {
       for (let attempt = 1; attempt <= 5; attempt += 1) {
         await draw(page, across);
-        await page.waitForFunction((count) => document.querySelectorAll('#goes .used').length === count
+        await page.waitForFunction((count) => document.querySelectorAll('#attempts .used').length === count
           || !document.querySelector('#result').hidden, attempt);
         if (await page.locator('#result').isVisible()) break;
         assert.match(await status(page), /\d+%/);
@@ -104,7 +104,7 @@ async function main() {
       assert.match(await page.locator('h1').textContent(), /\d+ [A-Z][a-z]+/);
       for (let attempt = 1; attempt <= 5; attempt += 1) {
         await draw(page, across);
-        await page.waitForFunction((count) => document.querySelectorAll('#goes .used').length === count
+        await page.waitForFunction((count) => document.querySelectorAll('#attempts .used').length === count
           || !document.querySelector('#result').hidden, attempt);
         if (await page.locator('#result').isVisible()) break;
       }
@@ -122,10 +122,10 @@ async function main() {
       await signedIn.waitForURL(`${SITE}/`);
       await signedIn.click('#close-how-to-play');
       await draw(signedIn, across);
-      await signedIn.waitForFunction(() => document.querySelectorAll('#goes .used').length === 1);
+      await signedIn.waitForFunction(() => document.querySelectorAll('#attempts .used').length === 1);
       await signedIn.reload();
       await signedIn.waitForSelector('#tabs li');
-      assert.strictEqual(await signedIn.locator('#goes .used').count(), 1);
+      assert.strictEqual(await signedIn.locator('#attempts .used').count(), 1);
     });
 
     await check('every page loads in dark mode', async () => {
@@ -164,10 +164,10 @@ async function main() {
       await guestPage.click('#hint');
       await guestPage.waitForSelector('circle.dot');
       await draw(guestPage, across);
-      await guestPage.waitForFunction(() => document.querySelectorAll('#goes .used').length === 1);
+      await guestPage.waitForFunction(() => document.querySelectorAll('#attempts .used').length === 1);
       await guestPage.reload();
       await guestPage.waitForSelector('#tabs li');
-      assert.strictEqual(await guestPage.locator('#goes .used').count(), 1, 'the attempt is still used');
+      assert.strictEqual(await guestPage.locator('#attempts .used').count(), 1, 'the attempt is still used');
       assert.strictEqual(await guestPage.locator('circle.dot').count(), 1, 'the hint dot is still there');
       assert.ok(await guestPage.locator('#shape-text').isVisible(), 'and so is the kind of curve');
     });
@@ -187,7 +187,7 @@ async function main() {
       await second.waitForSelector('#tabs li');
       for (let attempt = 0; attempt < 5 && !(await first.locator('#result').isVisible()); attempt += 1) {
         await draw(first, across);
-        await first.waitForFunction((count) => document.querySelectorAll('#goes .used').length === count
+        await first.waitForFunction((count) => document.querySelectorAll('#attempts .used').length === count
           || !document.querySelector('#result').hidden, attempt + 1);
       }
       await draw(second, across);
@@ -200,25 +200,25 @@ async function main() {
       let drawing = null;
       while (!drawing) {
         seed += 1;
-        const machine = rules.machineFromSeed(seed, 1);
+        const curve = rules.curveFromSeed(seed, 1);
         const stroke = [];
-        rules.visibleCurve(machine).forEach((output, column) => {
+        rules.visibleCurve(curve).forEach((output, column) => {
           const point = [rules.inputFor(column) + 1.5, output + 1];
           if (output !== null && Math.abs(point[0]) <= 10 && Math.abs(point[1]) <= 10) stroke.push(point);
         });
-        if (stroke.length > 1 && rules.judge([stroke], machine).closeEnough) drawing = [stroke];
+        if (stroke.length > 1 && rules.judge([stroke], curve).closeEnough) drawing = [stroke];
       }
-      const attempt = async (go) => {
-        const response = await fetch(`${SITE}/api/machines/r${seed}s1/go`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ drawing, go, hints: 0 })
+      const tryAttempt = async (attempt) => {
+        const response = await fetch(`${SITE}/api/curves/r${seed}s1/attempts`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ drawing, attempt, hints: 0 })
         });
         return response.json();
       };
-      const first = await attempt(1);
+      const first = await tryAttempt(1);
       assert.strictEqual(first.finished, false, 'the first attempt is not ended by being close enough');
       assert.strictEqual(first.closeEnough, true, 'but the player is told it is the right shape');
-      const last = await attempt(5);
-      assert.strictEqual(last.solved, true, 'on the last attempt it counts as cracked');
+      const last = await tryAttempt(5);
+      assert.strictEqual(last.found, true, 'on the last attempt it counts as found');
     });
 
     await check('switching back and forth leaves nothing behind', async () => {

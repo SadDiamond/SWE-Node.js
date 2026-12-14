@@ -649,6 +649,8 @@ function curveCell(row) {
   return cell;
 }
 
+const HISTORY_PAGE = 20;
+
 async function historyPage() {
   if (!membersOnly()) return;
   const form = find('#filters');
@@ -656,34 +658,62 @@ async function historyPage() {
   const types = await request('/api/types');
   types.forEach((type) => find('#type').add(new Option(type.name, type.id)));
 
-  let latest = 0;
-  async function load() {
-    const asked = ++latest;
-    const choices = new URLSearchParams(new FormData(form));
-    const rows = await request(`/api/history?${choices}`);
-    if (asked !== latest) return;
+  const rows = await request('/api/history');
+  rows.forEach((row) => {
+    const holder = document.createDocumentFragment();
+    addRow(holder, [
+      shortDate(row.date),
+      SLOT_NAMES[row.slot],
+      curveCell(row),
+      STATUS_NAMES[row.status],
+      row.attempts,
+      row.hints,
+      row.score
+    ]);
+    row.element = holder.firstChild;
+  });
 
-    const fresh = document.createDocumentFragment();
-    rows.forEach((row) => {
-      addRow(fresh, [
-        shortDate(row.date),
-        SLOT_NAMES[row.slot],
-        curveCell(row),
-        STATUS_NAMES[row.status],
-        row.attempts,
-        row.hints,
-        row.score
-      ]);
-    });
-    find('#history-rows').replaceChildren(fresh);
-    const filtered = ['slot', 'type', 'status'].some((name) => choices.get(name));
-    let count = `${rows.length} ${rows.length === 1 ? 'curve' : 'curves'}`;
-    if (rows.length === 0) count = filtered ? 'No curves match these filters.' : "No curves yet. Finish one and it'll show up here.";
+  const newer = (a, b) => b.date.localeCompare(a.date) || a.slot - b.slot;
+  const orders = {
+    newest: newer,
+    oldest: (a, b) => a.date.localeCompare(b.date) || a.slot - b.slot,
+    best: (a, b) => b.score - a.score || b.date.localeCompare(a.date),
+    worst: (a, b) => a.score - b.score || b.date.localeCompare(a.date),
+    attempts: (a, b) => a.attempts - b.attempts || b.score - a.score
+  };
+
+  let showing = HISTORY_PAGE;
+
+  function show() {
+    const choices = new FormData(form);
+    const slot = Number(choices.get('slot'));
+    const type = Number(choices.get('type'));
+    const status = choices.get('status');
+    const kept = rows
+      .filter((row) => (!slot || row.slot === slot)
+        && (!type || row.typeIds.includes(type))
+        && (!status || row.status === status))
+      .sort(orders[choices.get('sort')] || newer);
+
+    find('#history-rows').replaceChildren(...kept.slice(0, showing).map((row) => row.element));
+    const more = find('#show-more');
+    more.hidden = kept.length <= showing;
+    more.textContent = `Show more (${kept.length - showing} left)`;
+    const filtered = Boolean(slot || type || status);
+    let count = `${kept.length} ${kept.length === 1 ? 'curve' : 'curves'}`;
+    if (kept.length === 0) count = filtered ? 'No curves match these filters.' : "No curves yet. Finish one and it'll show up here.";
     find('#count').textContent = count;
   }
 
-  form.addEventListener('change', () => load().catch((error) => message(error.message)));
-  await load();
+  form.addEventListener('change', () => {
+    showing = HISTORY_PAGE;
+    show();
+  });
+  find('#show-more').addEventListener('click', () => {
+    showing += HISTORY_PAGE;
+    show();
+  });
+  show();
 }
 
 async function statsPage() {

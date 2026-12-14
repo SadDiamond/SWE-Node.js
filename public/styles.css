@@ -1047,6 +1047,10 @@ select {
   overflow-x: auto;
 }
 
+.show-more {
+  margin-top: 1rem;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;

@@ -378,6 +378,7 @@ app.get('/api/history', auth.requireUser, route(async (request, response) => {
   response.json(rows.map((row) => ({
     date: row.play_date,
     slot: row.slot,
+    typeIds: [row.type_id, row.extra_type_id].filter(Boolean),
     typeName: rules.kindName(row),
     formula: rules.describe(row),
     formulaMath: formulaMath(row, false),

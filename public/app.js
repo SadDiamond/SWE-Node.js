@@ -619,8 +619,10 @@ async function playPage(endless) {
 
 const STATUS_NAMES = { found: 'Found', failed: 'Out of attempts' };
 
+const SHORT_DATE = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+
 function shortDate(date) {
-  return new Date(`${date}T00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+  return SHORT_DATE.format(new Date(`${date}T00:00`));
 }
 
 function addRow(body, values) {
@@ -654,14 +656,16 @@ async function historyPage() {
   const types = await request('/api/types');
   types.forEach((type) => find('#type').add(new Option(type.name, type.id)));
 
+  let latest = 0;
   async function load() {
+    const asked = ++latest;
     const choices = new URLSearchParams(new FormData(form));
     const rows = await request(`/api/history?${choices}`);
+    if (asked !== latest) return;
 
-    const body = find('#history-rows');
-    body.replaceChildren();
+    const fresh = document.createDocumentFragment();
     rows.forEach((row) => {
-      addRow(body, [
+      addRow(fresh, [
         shortDate(row.date),
         SLOT_NAMES[row.slot],
         curveCell(row),
@@ -671,6 +675,7 @@ async function historyPage() {
         row.score
       ]);
     });
+    find('#history-rows').replaceChildren(fresh);
     const filtered = ['slot', 'type', 'status'].some((name) => choices.get(name));
     let count = `${rows.length} ${rows.length === 1 ? 'curve' : 'curves'}`;
     if (rows.length === 0) count = filtered ? 'No curves match these filters.' : "No curves yet. Finish one and it'll show up here.";

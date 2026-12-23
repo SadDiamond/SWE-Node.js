@@ -26,6 +26,7 @@ scripts/check.js
 scripts/create-structure.sh
 scripts/demo.js
 scripts/icons.js
+scripts/server-check.js
 src/auth.js
 src/db.js
 src/rules.js

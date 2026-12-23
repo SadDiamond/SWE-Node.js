@@ -18,7 +18,7 @@ const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'close-enough-check-'));
 
 function startServer() {
   const server = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], {
-    env: { ...process.env, PORT: String(PORT), DATABASE_PATH: path.join(folder, 'check.db') }
+    env: { ...process.env, DAILY_SECRET: 'browser-check', PORT: String(PORT), DATABASE_PATH: path.join(folder, 'check.db') }
   });
   return new Promise((resolve, reject) => {
     server.stdout.on('data', (data) => {
@@ -69,7 +69,7 @@ async function main() {
       assert.strictEqual(await page.locator('#how-to-play').evaluate((dialog) => dialog.open), false);
     });
 
-    await check('an attempt is marked and the curve is shown after the last one', async () => {
+    await check("an attempt is marked, and a guest is told when they'll see the answer after the last one", async () => {
       for (let attempt = 1; attempt <= 5; attempt += 1) {
         await draw(page, across);
         await page.waitForFunction((count) => document.querySelectorAll('#attempts .used').length === count
@@ -78,7 +78,72 @@ async function main() {
         assert.match(await status(page), /\d+%/);
       }
       await page.waitForSelector('#result:not([hidden])');
-      assert.ok((await page.locator('#result-formula').textContent()).length > 0, 'the formula is revealed');
+      assert.ok(await page.locator('#result-kept').isVisible(), 'the answer is kept back');
+      assert.ok(await page.locator('#result-formula').isHidden());
+    });
+
+    await check('signing up partway through the day keeps the attempts and shows the answer', async () => {
+      await page.goto(`${SITE}/account.html`);
+      await page.fill('#signup-username', `midday${Date.now() % 100000}`);
+      await page.fill('#signup-password', 'a long enough password');
+      await page.locator('#signup-password').press('Enter');
+      await page.waitForURL(`${SITE}/`);
+      await page.waitForSelector('#tabs li');
+      assert.match(await page.locator('#tabs li').first().textContent(), /\d/);
+      assert.match(await page.locator('.tab.current').textContent(), /Medium/);
+      await page.goto(`${SITE}/history.html`);
+      await page.waitForSelector('#history-rows .math');
+    });
+
+    const phone = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+    await phone.addInitScript(() => localStorage.setItem('seenHowToPlay', 'yes'));
+    const small = await newPage(phone);
+    const touches = await phone.newCDPSession(small);
+    const touch = async (type, points) => {
+      const box = await small.locator('#graph').boundingBox();
+      await touches.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: points.map(([x, y], id) => ({
+          id, x: box.x + ((x + 10) / 20) * box.width, y: box.y + ((10 - y) / 20) * box.height
+        }))
+      });
+    };
+
+    await check('the whole graph fits on a phone, and so does the feedback once an attempt is marked', async () => {
+      await small.goto(SITE);
+      await small.waitForSelector('#tabs li');
+      const board = await small.locator('#graph').boundingBox();
+      assert.ok(board.y + board.height <= 664, `the graph ends at ${board.y + board.height}`);
+      await touch('touchStart', [[-9, 2]]);
+      for (let x = -8; x <= 9; x += 1) await touch('touchMove', [[x, 2]]);
+      await touch('touchEnd', []);
+      await small.waitForFunction(() => /\d+%/.test(document.querySelector('#form-status').textContent));
+      const graphBox = await small.locator('#graph').boundingBox();
+      const text = await small.locator('#form-status').boundingBox();
+      assert.ok(graphBox.y >= 0 && text.y >= 0 && text.y + text.height <= 664, 'both can be seen');
+    });
+
+    await check('a second finger does not move the line', async () => {
+      await touch('touchStart', [[-9, 2]]);
+      for (let x = -8; x <= -3; x += 1) await touch('touchMove', [[x, 2]]);
+      await touch('touchStart', [[-3, 2], [8, -9]]);
+      await touch('touchMove', [[-2, 2], [8, -8]]);
+      await touch('touchMove', [[-1, 2], [7, -8]]);
+      const lowest = await small.evaluate(() => {
+        const line = document.querySelector('.stroke.live').getBBox();
+        return (line.y + line.height) / document.querySelector('#graph').clientHeight;
+      });
+      assert.ok(lowest < 0.45, `the line reached ${lowest}`);
+    });
+
+    await check('a touch the phone interrupts does not cost an attempt', async () => {
+      await touch('touchCancel', []);
+      await small.waitForFunction(() => /interrupted/.test(document.querySelector('#form-status').textContent));
+      assert.strictEqual(await small.locator('#attempts .used').count(), 1);
+      assert.strictEqual(await small.locator('.ink-bar').getAttribute('aria-valuenow'), '100', 'the ink comes back');
+      await small.reload();
+      await small.waitForSelector('#tabs li');
+      assert.strictEqual(await small.locator('#attempts .used').count(), 1);
     });
 
     await check('running out of ink on a curve in pieces still gets the attempt marked', async () => {

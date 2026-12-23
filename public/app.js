@@ -152,11 +152,9 @@ async function playPage(endless) {
   const post = (url, body) => (offlineCurve ? answerOffline(offlineCurve, url, body) : send(url, body));
   const past = !endless && !game.today;
   const graph = find('#graph');
-  const guestKey = endless || currentUser ? null : `guestRun:${game.date}`;
-  const guestSaved = guestKey ? readStored(guestKey) || [] : [];
 
   const rounds = game.curves.map((curve) => {
-    const saved = curve.saved || guestSaved.find((item) => item.id === curve.id);
+    const { saved } = curve;
     return {
       ...curve,
       strokes: [],
@@ -168,24 +166,10 @@ async function playPage(endless) {
       shape: saved && saved.shape ? saved.shape : null,
       dots: saved ? saved.dots : [],
       attempts: saved ? saved.attempts : 0,
-      history: saved && saved.history ? saved.history : [],
       result: saved ? saved.result : null
     };
   });
   let round = rounds.find((item) => !item.result) || rounds[rounds.length - 1];
-
-  function saveGuestRun() {
-    if (!guestKey) return;
-    writeStored(guestKey, rounds.map((item) => ({
-      id: item.id,
-      attempts: item.attempts,
-      dots: item.dots,
-      history: item.history,
-      result: item.result,
-      shape: item.shape,
-      last: item.shown ? { ...item.shown, missed: item.missed, missedRows: item.missedRows } : null
-    })));
-  }
 
   let strokeLength = 0;
   let beforeMarks = null;
@@ -381,7 +365,7 @@ async function playPage(endless) {
     rounds.forEach((item, index) => {
       const row = document.createElement('li');
       row.style.setProperty('--order', index);
-      const detail = `${item.result.typeName} - ${attemptsText(item.attempts)}`
+      const detail = `${item.result.keptBack ? '' : `${item.result.typeName} - `}${attemptsText(item.attempts)}`
         + (hintsUsed(item) > 0 ? ` - ${hintsUsed(item) === 1 ? '1 hint' : `${hintsUsed(item)} hints`}` : '');
       row.append(
         element('span', SLOT_NAMES[item.slot], 'summary-name'),
@@ -392,11 +376,6 @@ async function playPage(endless) {
     });
 
     find('#save-prompt').hidden = Boolean(currentUser);
-    if (!currentUser) {
-      const pending = readStored(PENDING_RUN) || {};
-      pending[game.date] = rounds.map((item) => ({ id: item.id, hints: hintsUsed(item), attempts: item.history }));
-      writeStored(PENDING_RUN, pending);
-    }
 
     summaryOpen = true;
     summarySeen = true;
@@ -443,7 +422,6 @@ async function playPage(endless) {
       const hint = await post(`/api/curves/${asking.id}/hint`, { number: hintsUsed(asking) + 1 });
       if (hint.shape) asking.shape = hint.shape;
       else asking.dots.push(hint.dot);
-      saveGuestRun();
       showRound();
     } catch (error) {
       if (error.status === 409) return location.reload();
@@ -488,17 +466,21 @@ async function playPage(endless) {
     showStrokeSoon();
   }
 
+  function dropStroke() {
+    round.strokes.pop();
+    round.inkSpent -= strokeLength;
+    showInk();
+    round.shown = beforeMarks.shown;
+    round.ghost = beforeMarks.ghost;
+    round.missed = beforeMarks.missed;
+    round.missedRows = beforeMarks.missedRows;
+    showGraph();
+  }
+
   async function endStroke() {
     const outOfInk = () => round.ink - round.inkSpent < game.shortestStroke;
     if (strokeLength < game.shortestStroke) {
-      round.strokes.pop();
-      round.inkSpent -= strokeLength;
-      showInk();
-      round.shown = beforeMarks.shown;
-      round.ghost = beforeMarks.ghost;
-      round.missed = beforeMarks.missed;
-      round.missedRows = beforeMarks.missedRows;
-      showGraph();
+      dropStroke();
       if (round.strokes.length === 0 || !outOfInk()) {
         return message('That line was too short to count. Try a longer one.');
       }
@@ -515,7 +497,6 @@ async function playPage(endless) {
         drawing: marking.strokes, attempt: marking.attempts + 1, hints: hintsUsed(marking)
       });
       marking.attempts += 1;
-      marking.history.push(marking.strokes);
       marking.shown = { strokes: marking.strokes, levels: result.levels, nudges: result.nudges };
       marking.missed = result.missed;
       marking.missedRows = result.missedRows;
@@ -530,7 +511,6 @@ async function playPage(endless) {
         find('#form-status').replaceChildren(element('strong', `${result.accuracy}%`, 'percent'), ` ${advice}`
           + (joined ? " The grey bit is where your line joins two pieces of the curve that aren't connected." : ''));
       }
-      saveGuestRun();
     } catch (error) {
       if (error.status === 409) return location.reload();
       message(error.message);
@@ -539,30 +519,40 @@ async function playPage(endless) {
     marking.inkSpent = 0;
     waiting = false;
     showRound();
+    find(marking.result ? '#result-score' : '#form-status').scrollIntoView({ block: 'nearest' });
   }
 
   let drawing = false;
+  let finger = null;
   graph.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || drawing) return;
     pen.visible = false;
     drawing = startStroke(graphPosition(graph, event, game.limit));
-    if (drawing) graph.setPointerCapture(event.pointerId);
+    if (!drawing) return;
+    finger = event.pointerId;
+    graph.setPointerCapture(finger);
   });
   graph.addEventListener('pointermove', (event) => {
-    if (!drawing) return;
-    if (event.buttons === 0) return liftPointer();
+    if (!drawing || event.pointerId !== finger) return;
+    if (event.buttons === 0) return liftPointer(event);
     extendStroke(graphPosition(graph, event, game.limit));
   });
-  function liftPointer() {
-    if (!drawing) return;
+  function liftPointer(event) {
+    if (!drawing || event.pointerId !== finger) return;
     drawing = false;
     endStroke();
   }
+  function interrupted(event) {
+    if (!drawing || (event.type !== 'blur' && event.pointerId !== finger)) return;
+    drawing = false;
+    dropStroke();
+    message("That line was interrupted, so it didn't count. Draw it again.");
+  }
   graph.addEventListener('pointerup', liftPointer);
-  graph.addEventListener('pointercancel', liftPointer);
-  graph.addEventListener('lostpointercapture', liftPointer);
   window.addEventListener('pointerup', liftPointer);
-  window.addEventListener('blur', liftPointer);
+  graph.addEventListener('pointercancel', interrupted);
+  graph.addEventListener('lostpointercapture', interrupted);
+  window.addEventListener('blur', interrupted);
   graph.addEventListener('contextmenu', (event) => event.preventDefault());
 
   graph.addEventListener('keydown', (event) => {
@@ -808,44 +798,6 @@ async function pastPage() {
   });
 }
 
-const PENDING_RUN = 'pendingRuns';
-
-function readStored(key) {
-  try {
-    return JSON.parse(localStorage.getItem(key));
-  } catch {
-    return null;
-  }
-}
-
-function writeStored(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-  }
-}
-
-async function savePendingRun() {
-  const pending = readStored(PENDING_RUN);
-  if (!pending) return;
-  localStorage.removeItem(PENDING_RUN);
-  for (const [date, curves] of Object.entries(pending)) await savePendingDay(date, curves).catch(() => {});
-}
-
-async function savePendingDay(date, curves) {
-  const day = await request(`/api/day/${encodeURIComponent(date)}`).catch(() => null);
-  if (!day || day.curves.some((curve) => curve.saved)) return;
-
-  for (const curve of curves) {
-    for (let hint = 0; hint < curve.hints; hint += 1) {
-      await send(`/api/curves/${curve.id}/hint`, {});
-    }
-    for (const drawing of curve.attempts) {
-      await send(`/api/curves/${curve.id}/attempts`, { drawing });
-    }
-  }
-}
-
 const pages = {
   today: () => playPage(false),
   endless: () => playPage(true),
@@ -862,10 +814,7 @@ async function start() {
     throw error;
   });
   currentUser = me.user;
-  if (currentUser) {
-    find('#account-link').textContent = currentUser.display_name;
-    await savePendingRun();
-  }
+  if (currentUser) find('#account-link').textContent = currentUser.display_name;
   await pages[document.body.dataset.page]();
 }
 

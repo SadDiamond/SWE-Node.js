@@ -11,6 +11,8 @@ const port = Number(process.env.PORT) || 6767;
 const publicDirectory = path.join(__dirname, '..', 'public');
 
 app.disable('x-powered-by');
+// How many proxies sit in front of the server. Without it everyone behind one looks like the same address.
+app.set('trust proxy', Number(process.env.TRUST_PROXY) || 0);
 app.use(express.json({ limit: '100kb' }));
 app.use((request, _response, next) => {
   if (!request.body || typeof request.body !== 'object') request.body = {};
@@ -75,27 +77,69 @@ app.post('/api/signup', route(async (request, response) => {
   const hash = await auth.hashPassword(password, salt);
   let result;
   try {
-    result = await run(
-      'INSERT INTO users (username, display_name, password_hash, password_salt) VALUES (?, ?, ?, ?)',
-      [username, displayName, hash, salt]
-    );
+    if (request.player?.isGuest) {
+      await run(
+        `UPDATE users
+         SET username = ?, display_name = ?, password_hash = ?, password_salt = ?, is_guest = 0, created_at = CURRENT_TIMESTAMP
+         WHERE id = ? AND is_guest = 1`,
+        [username, displayName, hash, salt, request.player.id]
+      );
+      result = request.player;
+    } else {
+      result = await run(
+        'INSERT INTO users (username, display_name, password_hash, password_salt) VALUES (?, ?, ?, ?)',
+        [username, displayName, hash, salt]
+      );
+    }
   } catch (error) {
     if (error.code === 'SQLITE_CONSTRAINT') return response.status(409).json({ error: 'That username is taken.' });
     throw error;
   }
+  if (request.player?.isGuest) await run('DELETE FROM sessions WHERE user_id = ?', [result.id]);
   await auth.startSession(response, result.id);
   response.status(201).json({ id: result.id });
 }));
+
+// Nothing is deleted from the guest until their plays have moved, so a failure partway can be tried again.
+async function moveGuestPlays(guestId, userId) {
+  const played = (id) => all('SELECT * FROM plays WHERE user_id = ? ORDER BY curve_id', [id]);
+  const kept = new Map((await played(userId)).map((play) => [play.curve_id, play]));
+
+  for (const play of await played(guestId)) {
+    const own = kept.get(play.curve_id);
+    if (own) {
+      const guestIsAhead = own.status === 'playing' && (play.status !== 'playing' || play.attempts >= own.attempts);
+      if (!guestIsAhead) continue;
+
+      // Both sets of attempts and the most hints count, so starting again as a guest never pays off.
+      const most = play.status === 'playing' ? rules.MAX_ATTEMPTS - 1 : rules.MAX_ATTEMPTS;
+      const attempts = Math.min(most, play.attempts + own.attempts);
+      const hints = Math.max(play.hints, own.hints);
+      const score = play.status === 'playing' ? null : rules.scoreFor(play.accuracy, attempts, hints);
+      await run('DELETE FROM plays WHERE id = ?', [own.id]);
+      await run('UPDATE plays SET user_id = ?, attempts = ?, hints = ?, score = ? WHERE id = ?',
+        [userId, attempts, hints, score, play.id]);
+    } else {
+      await run('UPDATE plays SET user_id = ? WHERE id = ?', [userId, play.id]);
+    }
+  }
+  await run('DELETE FROM users WHERE id = ? AND is_guest = 1', [guestId]);
+}
 
 app.post('/api/login', route(async (request, response) => {
   const username = cleanText(request.body.username, 20).toLowerCase();
   const password = typeof request.body.password === 'string' ? request.body.password : '';
 
+  if (!auth.mayTryLogin(request.ip, username)) {
+    return response.status(429).json({ error: 'Too many tries. Wait 15 minutes and try again.' });
+  }
   const users = await all('SELECT * FROM users WHERE username = ?', [username]);
   if (!(await auth.passwordMatches(password, users[0]))) {
     return response.status(401).json({ error: 'Wrong username or password.' });
   }
-  await run("DELETE FROM sessions WHERE expires_at <= datetime('now')");
+  auth.loginWorked(request.ip, username);
+  if (request.player?.isGuest) await moveGuestPlays(request.player.id, users[0].id);
+  await auth.clearExpired();
   await auth.startSession(response, users[0].id);
   response.json({ id: users[0].id });
 }));
@@ -149,12 +193,18 @@ async function openPlay(userId, curve) {
   return { play };
 }
 
-function reveal(curve, accuracy, found, attempts, hints) {
-  return { ...rules.revealed(curve, accuracy, found, attempts, hints), formulaMath: formulaMath(curve, true) };
+// Anyone can start again as a new guest, so today's answer waits until they log in or the day is over.
+function forPlayer(reply, curve, player) {
+  if (!reply.finished) return reply;
+  if (player?.isGuest && curve.play_date === rules.todayDate()) {
+    const { curve: _curve, typeName, formula, asymptotes, ...rest } = reply;
+    return { ...rest, asymptotes: [], keptBack: true };
+  }
+  return { ...reply, formulaMath: formulaMath(curve, true) };
 }
 
-async function savedState(userId, curve) {
-  const play = await findPlay(userId, curve.id);
+async function savedState(player, curve) {
+  const play = await findPlay(player.id, curve.id);
   if (!play) return null;
 
   const saved = {
@@ -165,7 +215,8 @@ async function savedState(userId, curve) {
     last: null
   };
   if (play.status !== 'playing') {
-    saved.result = reveal(curve, play.accuracy, play.status === 'found', play.attempts, play.hints);
+    const result = rules.revealed(curve, play.accuracy, play.status === 'found', play.attempts, play.hints);
+    saved.result = forPlayer(result, curve, player);
   }
   const attempts = await all('SELECT drawing FROM attempts WHERE play_id = ? ORDER BY number DESC LIMIT 1', [play.id]);
   if (attempts.length > 0) {
@@ -199,7 +250,7 @@ async function sendDay(request, response, date) {
       strokesPerAttempt: rules.pieces(curve),
       ink: rules.inkFor(curve),
       exits: rules.exits(curve),
-      saved: request.user ? await savedState(request.user.id, curve) : null
+      saved: request.player ? await savedState(request.player, curve) : null
     });
   }
 
@@ -218,13 +269,13 @@ app.get('/api/day/:date', route(async (request, response) => {
 
 app.get('/api/days', route(async (request, response) => {
   const dates = rules.pastDates();
-  const played = request.user ? await all(`
+  const played = request.player ? await all(`
     SELECT curves.play_date AS date, COUNT(*) AS finished, SUM(plays.score) AS points
     FROM plays
     INNER JOIN curves ON curves.id = plays.curve_id
     WHERE plays.user_id = ? AND plays.status != 'playing' AND curves.play_date >= ?
     GROUP BY curves.play_date
-  `, [request.user.id, dates[dates.length - 1]]) : [];
+  `, [request.player.id, dates[dates.length - 1]]) : [];
   response.json({
     days: dates.map((date) => {
       const row = played.find((item) => item.date === date);
@@ -271,8 +322,9 @@ app.post('/api/curves/:id/attempts', route(async (request, response) => {
   }
 
   let play = null;
-  if (request.user && !curve.endless) {
-    const opened = await openPlay(request.user.id, curve);
+  if (!curve.endless) {
+    await auth.ensurePlayer(request, response);
+    const opened = await openPlay(request.player.id, curve);
     if (opened.error) return response.status(409).json({ error: opened.error });
     play = opened.play;
     attempt = play.attempts + 1;
@@ -287,7 +339,6 @@ app.post('/api/curves/:id/attempts', route(async (request, response) => {
   }
 
   const reply = rules.markAttempt(drawing, curve, attempt, hints);
-  if (reply.finished) reply.formulaMath = formulaMath(curve, true);
 
   if (play) {
     await run(
@@ -305,7 +356,7 @@ app.post('/api/curves/:id/attempts', route(async (request, response) => {
       await run('UPDATE plays SET attempts = ? WHERE id = ?', [attempt, play.id]);
     }
   }
-  response.json(reply);
+  response.json(forPlayer(reply, curve, request.player));
 }));
 
 app.post('/api/curves/:id/hint', route(async (request, response) => {
@@ -314,8 +365,9 @@ app.post('/api/curves/:id/hint', route(async (request, response) => {
 
   let { number } = request.body;
   let play = null;
-  if (request.user && !curve.endless) {
-    const opened = await openPlay(request.user.id, curve);
+  if (!curve.endless) {
+    await auth.ensurePlayer(request, response);
+    const opened = await openPlay(request.player.id, curve);
     if (opened.error) return response.status(409).json({ error: opened.error });
     play = opened.play;
     number = play.hints + 1;
@@ -497,6 +549,7 @@ app.use((error, _request, response, _next) => {
 });
 
 initialiseDatabase()
+  .then(() => auth.clearExpired())
   .then(() => rules.fillHistory())
   .then(() => app.listen(port, () => console.log(`Close Enough running at http://localhost:${port}`)))
   .catch((error) => {

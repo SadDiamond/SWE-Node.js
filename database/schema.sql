@@ -6,7 +6,8 @@ CREATE TABLE IF NOT EXISTS users (
   display_name TEXT NOT NULL CHECK (length(trim(display_name)) BETWEEN 1 AND 30),
   password_hash TEXT NOT NULL CHECK (length(password_hash) = 128),
   password_salt TEXT NOT NULL CHECK (length(password_salt) = 32),
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  is_guest INTEGER NOT NULL DEFAULT 0 CHECK (is_guest IN (0, 1))
 );
 
 CREATE TABLE IF NOT EXISTS sessions (

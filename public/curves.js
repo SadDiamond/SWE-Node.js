@@ -455,7 +455,21 @@ function inkUsed(strokes) {
 }
 
 function pieces(curve) {
-  return 1 + asymptotes(curve).filter((line) => line.kind === 'vertical').length;
+  let count = 0;
+  for (const visible of visibleBranches(curve)) {
+    let length = 0;
+    visible.forEach((here, column) => {
+      const before = column === 0 ? null : visible[column - 1];
+      if (here === null || before === null) {
+        length = 0;
+        return;
+      }
+      const wasShort = length < SHORTEST_STROKE;
+      length += Math.hypot(1 / STEPS_PER_UNIT, here - before);
+      if (wasShort && length >= SHORTEST_STROKE) count += 1;
+    });
+  }
+  return Math.max(1, count);
 }
 
 const TOP_SCORE = 1000;

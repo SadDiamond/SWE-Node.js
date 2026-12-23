@@ -245,6 +245,10 @@ const trident = {
 };
 assert.strictEqual(rules.evaluate(trident, 0), null, 'a mix does not exist where either part does not');
 assert.strictEqual(rules.pieces(trident), 2, 'a hyperbola mix is still in two pieces');
+const oneSided = {
+  type_id: HYPERBOLA, a: -5, b: -2, c: 2, extra_type_id: PARABOLA, extra_a: 1, extra_b: 3, extra_c: 0
+};
+assert.strictEqual(rules.pieces(oneSided), 1, 'a piece that is entirely off the graph is not asked for');
 assert.deepStrictEqual(rules.asymptotes(trident), [{ kind: 'vertical', input: 0 }], 'only the vertical asymptote is a straight line');
 const tiltedHyperbola = {
   type_id: HYPERBOLA, a: 3, b: 1, c: 2, extra_type_id: LINE, extra_a: 2, extra_b: 0, extra_c: 0
@@ -256,6 +260,15 @@ assert.strictEqual(rules.kindName({ type_name: 'Wave', extra_name: null }), 'Wav
 const exact = rules.numberMaker(1);
 const [first, second] = [exact(2147483648), exact(2147483648)];
 assert.strictEqual(second, Number((BigInt(first) * 1103515245n + 12345n) % 2147483648n), 'the generator does exact whole-number maths');
+
+function splitAtGaps(stroke) {
+  const strokes = [];
+  stroke.forEach((point, index) => {
+    if (index === 0 || point[0] - stroke[index - 1][0] > 0.15) strokes.push([]);
+    strokes[strokes.length - 1].push(point);
+  });
+  return strokes;
+}
 
 const seen = new Set();
 let mixes = 0;
@@ -292,6 +305,10 @@ for (let seed = 1; seed < 3000; seed += 37) {
     const curve = rules.curveFromSeed(seed, slot);
     assert.deepStrictEqual(rules.curveFromSeed(seed, slot), curve);
     assert.ok(rules.visibleCurve(curve).filter((output) => output !== null).length >= COLUMNS * 0.5);
+    const drawable = traced(rules.visibleCurve(curve)).flatMap((stroke) => splitAtGaps(stroke))
+      .filter((stroke) => rules.inkUsed([stroke]) >= rules.SHORTEST_STROKE);
+    assert.strictEqual(rules.pieces(curve), drawable.length, `seed ${seed} asks for exactly the pieces you can see`);
+    assert.ok(rules.judge(drawable, curve).found, `seed ${seed} can be found by drawing them`);
   }
 }
 
